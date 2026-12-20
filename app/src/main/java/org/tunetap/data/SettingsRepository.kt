@@ -19,7 +19,7 @@ import javax.inject.Singleton
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore("settings")
 
 data class Settings(
-    val provider: Provider = Provider.ACRCLOUD,
+    val provider: Provider = Provider.SHAZAM,
     /** The tile uses whatever mode was last picked in the app. */
     val lastMode: ListenMode = ListenMode.AUTO,
     val tileAdded: Boolean = false,
@@ -27,6 +27,8 @@ data class Settings(
     val defaultTarget: String? = null,
     /** Open the default app as soon as a song is found (when TuneTap is on screen). */
     val autoOpen: Boolean = false,
+    /** Show the Hum mode. It only appears when ACRCloud keys are set, whatever this says. */
+    val humEnabled: Boolean = true,
 )
 
 @Singleton
@@ -35,11 +37,12 @@ class SettingsRepository @Inject constructor(@ApplicationContext context: Contex
 
     val settings: Flow<Settings> = store.data.map { p ->
         Settings(
-            provider = p[PROVIDER].toEnum(Provider.ACRCLOUD),
+            provider = p[PROVIDER].toEnum(Provider.SHAZAM),
             lastMode = p[LAST_MODE].toEnum(ListenMode.AUTO),
             tileAdded = p[TILE_ADDED] ?: false,
             defaultTarget = p[DEFAULT_TARGET],
             autoOpen = p[AUTO_OPEN] ?: false,
+            humEnabled = p[HUM_ENABLED] ?: true,
         )
     }
 
@@ -50,6 +53,7 @@ class SettingsRepository @Inject constructor(@ApplicationContext context: Contex
     suspend fun setTileAdded(added: Boolean) = store.edit { it[TILE_ADDED] = added }
     suspend fun setDefaultTarget(id: String) = store.edit { it[DEFAULT_TARGET] = id }
     suspend fun setAutoOpen(on: Boolean) = store.edit { it[AUTO_OPEN] = on }
+    suspend fun setHumEnabled(on: Boolean) = store.edit { it[HUM_ENABLED] = on }
 
     private companion object {
         val PROVIDER = stringPreferencesKey("provider")
@@ -57,6 +61,7 @@ class SettingsRepository @Inject constructor(@ApplicationContext context: Contex
         val TILE_ADDED = booleanPreferencesKey("tile_added")
         val DEFAULT_TARGET = stringPreferencesKey("default_target")
         val AUTO_OPEN = booleanPreferencesKey("auto_open")
+        val HUM_ENABLED = booleanPreferencesKey("hum_enabled")
     }
 }
 

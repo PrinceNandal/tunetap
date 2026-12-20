@@ -79,7 +79,7 @@ private fun idleCopy(mode: ListenMode) = when (mode) {
 private fun errorCopy(e: RecognitionError, micPermanentlyDenied: Boolean): StateCopy = when (e) {
     RecognitionError.NothingFound -> StateCopy(
         "NO MATCH", "Not this\ntime.",
-        "Couldn't place it. Move closer to the speaker, or switch to Hum for a melody.",
+        "Couldn't place it. Try a louder part, like the chorus, or move closer to the speaker.",
         StateAction.TRY_AGAIN, "Try again",
     )
     RecognitionError.TooQuiet -> StateCopy(
@@ -115,16 +115,23 @@ private fun errorCopy(e: RecognitionError, micPermanentlyDenied: Boolean): State
     )
     is RecognitionError.NotConfigured -> StateCopy(
         "SETUP", "No key\nyet.",
-        "Add your ${e.provider.label} keys to local.properties and rebuild. The README walks through it.",
+        "${e.provider.label} needs a key. Add it to local.properties and rebuild, or pick another provider in Settings.",
     )
     is RecognitionError.InvalidKeys -> StateCopy(
         "SETUP", "Key\nrejected.",
-        if (e.provider == Provider.ACRCLOUD) "ACRCloud didn't accept the key. Check ACR_HOST, the access key and the secret in local.properties."
-        else "AudD didn't accept the API token in local.properties.",
+        when (e.provider) {
+            Provider.ACRCLOUD -> "ACRCloud didn't accept the key. Check ACR_HOST, the access key and the secret in local.properties."
+            Provider.AUDD -> "AudD didn't accept the API token in local.properties."
+            Provider.SHAZAM -> "Shazam turned the request down. Pick another provider in Settings."
+        },
     )
     is RecognitionError.QuotaExceeded -> StateCopy(
         "LIMIT REACHED", "Out of\nlookups.",
-        "${e.provider.label} says this key has used up its requests. Switch provider or check your plan.",
+        when (e.provider) {
+            Provider.SHAZAM -> "Shazam is limiting requests from this network for now. Try again in a while, or pick another provider in Settings."
+            Provider.AUDD -> "AudD's lookups are used up. The free test key allows 10 a day; add your own token for more."
+            Provider.ACRCLOUD -> "ACRCloud says this key has used up its requests. Check your plan, or pick another provider in Settings."
+        },
     )
     is RecognitionError.Server -> StateCopy(
         "ERROR", "Something\nbroke.",

@@ -34,10 +34,13 @@ class AuddRecognizer(
 ) : SongRecognizer {
 
     @Inject
-    constructor(http: OkHttpClient, json: Json) : this(http, json, BuildConfig.AUDD_API_TOKEN)
+    constructor(http: OkHttpClient, json: Json) : this(http, json, BuildConfig.AUDD_API_TOKEN.ifBlank { TEST_TOKEN })
 
     override val provider = Provider.AUDD
     override val isConfigured get() = token.isNotBlank()
+
+    /** AudD's public key: no sign-up, 10 lookups a day. */
+    val usesTestKey get() = token == TEST_TOKEN
 
     override suspend fun recognize(wav: File, mode: ListenMode): RecognitionResult = withContext(Dispatchers.IO) {
         if (!isConfigured) return@withContext RecognitionResult.Failure(RecognitionError.NotConfigured(provider))
@@ -90,5 +93,9 @@ class AuddRecognizer(
                 provider = provider,
             ),
         )
+    }
+
+    companion object {
+        const val TEST_TOKEN = "test"
     }
 }

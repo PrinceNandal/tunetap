@@ -17,6 +17,7 @@ import org.tunetap.recognition.ListenMode
 import org.tunetap.recognition.RecognitionError
 import org.tunetap.session.ListenSession
 import org.tunetap.ui.MainActivity
+import org.tunetap.recognition.RecognitionRepository
 import javax.inject.Inject
 
 /**
@@ -30,6 +31,7 @@ class ListenActivity : ComponentActivity() {
 
     @Inject lateinit var settings: SettingsRepository
     @Inject lateinit var session: ListenSession
+    @Inject lateinit var recognition: RecognitionRepository
 
     private var mode: ListenMode = ListenMode.AUTO
 
@@ -64,7 +66,8 @@ class ListenActivity : ComponentActivity() {
             return
         }
         lifecycleScope.launch {
-            mode = settings.current().lastMode
+            val s = settings.current()
+            mode = if (s.lastMode == ListenMode.HUM && !recognition.humAvailable(s)) ListenMode.AUTO else s.lastMode
             if (has(Manifest.permission.RECORD_AUDIO)) {
                 begin()
             } else {

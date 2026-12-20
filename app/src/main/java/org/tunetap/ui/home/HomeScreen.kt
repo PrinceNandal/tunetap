@@ -75,7 +75,6 @@ import org.tunetap.ui.result.Artwork
 import org.tunetap.ui.result.ResultSheet
 import org.tunetap.ui.theme.TuneTap
 
-private val HomeModes = listOf(ListenMode.AUTO, ListenMode.PHONE_AUDIO, ListenMode.AROUND_ME, ListenMode.HUM)
 
 @Composable
 fun HomeRoute(
@@ -88,6 +87,7 @@ fun HomeRoute(
     val levels by vm.levels.collectAsStateWithLifecycle()
     val mode by vm.mode.collectAsStateWithLifecycle()
     val provider by vm.provider.collectAsStateWithLifecycle()
+    val modes by vm.modes.collectAsStateWithLifecycle()
     val sheetOpen by vm.sheetOpen.collectAsStateWithLifecycle()
     val tileAdded by vm.tileAdded.collectAsStateWithLifecycle()
 
@@ -140,6 +140,7 @@ fun HomeRoute(
         state = state,
         levels = levels,
         mode = mode,
+        modes = modes,
         provider = provider,
         showAddTile = !tileAdded && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU,
         onAddTile = { requestAddTile(context, vm::markTileAdded) },
@@ -189,6 +190,7 @@ fun HomeScreen(
     state: ListenState,
     levels: List<Float>,
     mode: ListenMode,
+    modes: List<ListenMode>,
     provider: Provider?,
     showAddTile: Boolean,
     onAddTile: () -> Unit,
@@ -237,7 +239,7 @@ fun HomeScreen(
             modifier = Modifier.fillMaxWidth().height(84.dp),
         )
         Spacer(Modifier.height(20.dp))
-        ModeSwitch(HomeModes, mode, enabled = !busy, onSelect = onMode)
+        ModeSwitch(modes, mode, enabled = !busy, onSelect = onMode)
         Spacer(Modifier.height(14.dp))
         ListenButton(
             state = state,

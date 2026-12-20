@@ -38,28 +38,39 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.tunetap.integrations.linkedapps.OpenTarget
 import org.tunetap.integrations.linkedapps.available
+import org.tunetap.recognition.Provider
 import org.tunetap.ui.result.AppIcon
 import org.tunetap.ui.result.OpenViewModel
 import org.tunetap.ui.result.howItOpens
 import org.tunetap.ui.theme.TuneTap
 
 @Composable
-fun SettingsRoute(onBack: () -> Unit, open: OpenViewModel = hiltViewModel()) {
+fun SettingsRoute(
+    onBack: () -> Unit,
+    open: OpenViewModel = hiltViewModel(),
+    rec: RecognitionSettingsViewModel = hiltViewModel(),
+) {
     val targets by open.targets.collectAsStateWithLifecycle()
     val default by open.defaultTarget.collectAsStateWithLifecycle()
     val autoOpen by open.autoOpen.collectAsStateWithLifecycle()
+    val provider by rec.provider.collectAsStateWithLifecycle()
+    val humEnabled by rec.humEnabled.collectAsStateWithLifecycle()
     // Pick up an app installed while we were away (e.g. BitChord from GitHub).
     LifecycleResumeEffect(Unit) {
         open.refresh()
         onPauseOrDispose { }
     }
-    SettingsScreen(targets, default, autoOpen, onBack, open::setDefault, open::setAutoOpen)
+    SettingsScreen(
+        targets, default, autoOpen, onBack, open::setDefault, open::setAutoOpen,
+        recognition = RecognitionSection(rec.options, provider, rec.canHum, humEnabled, rec::setProvider, rec::setHumEnabled),
+    )
 }
 
 @Composable
@@ -70,6 +81,7 @@ fun SettingsScreen(
     onBack: () -> Unit,
     onDefault: (OpenTarget) -> Unit,
     onAutoOpen: (Boolean) -> Unit,
+    recognition: RecognitionSection,
 ) {
     val c = TuneTap.colors
     val t = TuneTap.type
@@ -90,6 +102,37 @@ fun SettingsScreen(
         Text("Settings", style = t.headline, color = c.text)
         Spacer(Modifier.height(36.dp))
 
+        Text("IDENTIFY WITH", style = t.eyebrow, color = c.textMuted)
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "Who matches the clip. If it's down or out of lookups, TuneTap tries the next one.",
+            style = t.body, color = c.textMuted,
+        )
+        Spacer(Modifier.height(16.dp))
+        Card(Modifier.selectableGroup()) {
+            recognition.options.forEachIndexed { i, o ->
+                if (i > 0) Divider(start = 18.dp)
+                ChoiceRow(
+                    title = o.provider.label,
+                    note = o.note,
+                    selected = o.provider == recognition.selected,
+                    enabled = o.available,
+                    onSelect = { recognition.onSelect(o.provider) },
+                )
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        ToggleRow(
+            title = "Hum mode",
+            note = if (recognition.canHum) "Shows the Hum tab. Humming always goes to ACRCloud, whichever provider is picked above."
+            else "Needs ACRCloud keys: Shazam and AudD can't match humming.",
+            checked = recognition.canHum && recognition.humEnabled,
+            enabled = recognition.canHum,
+            onChange = recognition.onHumEnabled,
+        )
+
+        Spacer(Modifier.height(40.dp))
+
         Text("OPEN RESULTS IN", style = t.eyebrow, color = c.textMuted)
         Spacer(Modifier.height(6.dp))
         Text(
@@ -104,45 +147,101 @@ fun SettingsScreen(
                 .selectableGroup(),
         ) {
             targets.forEachIndexed { i, target ->
-                if (i > 0) Box(Modifier.fillMaxWidth().padding(start = 70.dp).height(1.dp).background(c.line))
+                if (i > 0) Divider(start = 70.dp)
                 TargetRow(target, selected = target.id == default.id, onSelect = { onDefault(target) })
             }
         }
 
-        Spacer(Modifier.height(28.dp))
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(22.dp))
-                .background(c.surface)
-                .toggleable(value = autoOpen, role = Role.Switch, onValueChange = onAutoOpen)
-                .padding(18.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text("Open automatically", style = t.bodyStrong, color = c.text)
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    "Opens ${default.label} the moment a song is found. From the tile, Android needs one tap: " +
-                        "the result notification then opens it directly.",
-                    style = t.small, color = c.textMuted,
-                )
-            }
-            Spacer(Modifier.width(16.dp))
-            Switch(
-                checked = autoOpen,
-                onCheckedChange = null,
-                colors = SwitchDefaults.colors(
-                    checkedThumbColor = c.onSignal,
-                    checkedTrackColor = c.signal,
-                    checkedBorderColor = c.signal,
-                    uncheckedThumbColor = c.textMuted,
-                    uncheckedTrackColor = c.surfaceRaised,
-                    uncheckedBorderColor = c.line,
-                ),
-            )
-        }
+        Spacer(Modifier.height(12.dp))
+        ToggleRow(
+            title = "Open automatically",
+            note = "Opens ${default.label} the moment a song is found. From the tile, Android needs one tap: " +
+                "the result notification then opens it directly.",
+            checked = autoOpen,
+            onChange = onAutoOpen,
+        )
         Spacer(Modifier.height(32.dp))
+    }
+}
+
+/** The provider part of Settings, bundled so the screen stays previewable. */
+class RecognitionSection(
+    val options: List<ProviderOption>,
+    val selected: Provider,
+    val canHum: Boolean,
+    val humEnabled: Boolean,
+    val onSelect: (Provider) -> Unit,
+    val onHumEnabled: (Boolean) -> Unit,
+)
+
+@Composable
+private fun Card(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Column(
+        modifier
+            .clip(RoundedCornerShape(22.dp))
+            .background(TuneTap.colors.surface),
+    ) { content() }
+}
+
+@Composable
+private fun Divider(start: Dp) {
+    Box(Modifier.fillMaxWidth().padding(start = start).height(1.dp).background(TuneTap.colors.line))
+}
+
+@Composable
+private fun ChoiceRow(title: String, note: String, selected: Boolean, enabled: Boolean, onSelect: () -> Unit) {
+    val c = TuneTap.colors
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onSelect)
+            .padding(horizontal = 18.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = TuneTap.type.bodyStrong, color = if (enabled) c.text else c.textMuted)
+            Spacer(Modifier.height(2.dp))
+            Text(note, style = TuneTap.type.small, color = c.textMuted)
+        }
+        Spacer(Modifier.width(16.dp))
+        Radio(selected, enabled)
+    }
+}
+
+@Composable
+private fun ToggleRow(title: String, note: String, checked: Boolean, onChange: (Boolean) -> Unit, enabled: Boolean = true) {
+    val c = TuneTap.colors
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(22.dp))
+            .background(c.surface)
+            .toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onChange)
+            .padding(18.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = TuneTap.type.bodyStrong, color = if (enabled) c.text else c.textMuted)
+            Spacer(Modifier.height(4.dp))
+            Text(note, style = TuneTap.type.small, color = c.textMuted)
+        }
+        Spacer(Modifier.width(16.dp))
+        Switch(
+            checked = checked,
+            onCheckedChange = null,
+            enabled = enabled,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = c.onSignal,
+                checkedTrackColor = c.signal,
+                checkedBorderColor = c.signal,
+                uncheckedThumbColor = c.textMuted,
+                uncheckedTrackColor = c.surfaceRaised,
+                uncheckedBorderColor = c.line,
+                disabledUncheckedThumbColor = c.line,
+                disabledUncheckedTrackColor = c.surface,
+                disabledUncheckedBorderColor = c.line,
+            ),
+        )
     }
 }
 

@@ -1,5 +1,6 @@
 # Copy the lines below into local.properties (which Android Studio creates and git ignores).
-# Leave a provider blank if you don't use it.
+# All optional: Shazam needs no key and AudD falls back to its free test key (10 a day).
+# ACRCloud keys also turn on Hum mode.
 
 # ACRCloud → console.acrcloud.com → your Audio & Video Recognition project
 ACR_HOST=identify-eu-west-1.acrcloud.com

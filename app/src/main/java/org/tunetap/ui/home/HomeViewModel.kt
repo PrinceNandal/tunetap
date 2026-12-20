@@ -31,14 +31,18 @@ class HomeViewModel @Inject constructor(
     val state: StateFlow<ListenState> = session.state
     val levels: StateFlow<List<Float>> = session.levels
 
-    val mode: StateFlow<ListenMode> = settings.settings.map { it.lastMode }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, ListenMode.AUTO)
+    val mode: StateFlow<ListenMode> = settings.settings.map { s ->
+        if (s.lastMode == ListenMode.HUM && !recognition.humAvailable(s)) ListenMode.AUTO else s.lastMode
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, ListenMode.AUTO)
+
+    /** Hum only shows when ACRCloud keys are set and it's switched on in Settings. */
+    val modes: StateFlow<List<ListenMode>> = settings.settings.map { s ->
+        ListenMode.entries.filter { it != ListenMode.HUM || recognition.humAvailable(s) }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, ListenMode.entries.filter { it != ListenMode.HUM })
 
     /** The provider a listen would actually use, or null when no keys are set. */
     val provider: StateFlow<Provider?> = settings.settings.map { s ->
-        val chosen = recognition.recognizer(s.provider)
-        if (chosen.isConfigured) chosen.provider
-        else Provider.entries.map(recognition::recognizer).firstOrNull { it.isConfigured }?.provider
+        recognition.order(s.provider).firstOrNull()?.provider
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     val tileAdded: StateFlow<Boolean> = settings.settings.map { it.tileAdded }

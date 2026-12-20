@@ -1,6 +1,7 @@
 package org.tunetap.recognition
 
 import android.content.Context
+import android.util.Log
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -8,9 +9,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.tunetap.audio.AudioClip
 import org.tunetap.audio.WavEncoder
+import org.tunetap.data.Settings
 import org.tunetap.data.SettingsRepository
 import org.tunetap.recognition.acr.AcrCloudRecognizer
 import org.tunetap.recognition.audd.AuddRecognizer
+import org.tunetap.recognition.shazam.ShazamRecognizer
 import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -25,25 +28,45 @@ class RecognitionRepository @Inject constructor(
     private val settings: SettingsRepository,
     private val acr: AcrCloudRecognizer,
     private val audd: AuddRecognizer,
+    private val shazam: ShazamRecognizer,
     private val artwork: ArtworkLookup,
 ) {
     fun recognizer(provider: Provider): SongRecognizer = when (provider) {
+        Provider.SHAZAM -> shazam
         Provider.ACRCLOUD -> acr
         Provider.AUDD -> audd
     }
 
+    /** Hum needs ACRCloud, the only provider here that matches melodies. */
+    val canHum: Boolean get() = acr.isConfigured
+
+    fun humAvailable(s: Settings): Boolean = canHum && s.humEnabled
+
+    /** The chosen provider first, then the others that have keys, in [Provider] order. */
+    fun order(chosen: Provider): List<SongRecognizer> =
+        (listOf(chosen) + Provider.entries.filter { it != chosen }).map(::recognizer).filter { it.isConfigured }
+
     suspend fun recognize(clip: AudioClip, mode: ListenMode): RecognitionResult {
-        val chosen = recognizer(settings.current().provider)
-        // Fall back to whichever provider has keys, so a fresh setup with only one works.
-        val recognizer = if (chosen.isConfigured) chosen else listOf(acr, audd).firstOrNull { it.isConfigured }
-            ?: return RecognitionResult.Failure(RecognitionError.NotConfigured(chosen.provider))
+        val chosen = settings.current().provider
+        val candidates = if (mode == ListenMode.HUM && acr.isConfigured) listOf(acr) else order(chosen)
+        if (candidates.isEmpty()) return RecognitionResult.Failure(RecognitionError.NotConfigured(chosen))
         if (!isOnline()) return RecognitionResult.Failure(RecognitionError.NoInternet)
 
         val file = withContext(Dispatchers.IO) {
             WavEncoder.write(clip, File.createTempFile(TEMP_PREFIX, ".wav", context.cacheDir))
         }
         val result = try {
-            recognizer.recognize(file, mode)
+            var first: RecognitionResult? = null
+            var last: RecognitionResult? = null
+            for (recognizer in candidates) {
+                last = recognizer.recognize(file, mode)
+                if (first == null) first = last
+                // A provider that's down, out of quota or misconfigured hands over to the next;
+                // a clean "no match" or no connection is the answer.
+                if (!(last is RecognitionResult.Failure && last.error.isProviderFault)) break
+                Log.w("TuneTap", "${recognizer.provider.label} failed: ${last.error}; trying the next provider")
+            }
+            if (last is RecognitionResult.Failure && last.error.isProviderFault) first!! else last!!
         } finally {
             withContext(Dispatchers.IO) { file.delete() }
         }
@@ -64,6 +87,10 @@ class RecognitionRepository @Inject constructor(
         val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
         return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
     }
+
+    private val RecognitionError.isProviderFault: Boolean
+        get() = this is RecognitionError.Server || this is RecognitionError.QuotaExceeded ||
+            this is RecognitionError.InvalidKeys || this is RecognitionError.NotConfigured
 
     private companion object {
         const val TEMP_PREFIX = "tunetap-clip-"

@@ -14,7 +14,8 @@ enum class ListenMode {
     val needsProjection: Boolean get() = this == AUTO || this == PHONE_AUDIO
 }
 
-enum class Provider(val label: String) { ACRCLOUD("ACRCloud"), AUDD("AudD") }
+/** Stored by name. Order is the fallback order when the chosen one fails. */
+enum class Provider(val label: String) { SHAZAM("Shazam"), AUDD("AudD"), ACRCLOUD("ACRCloud") }
 
 @Serializable
 data class Song(
