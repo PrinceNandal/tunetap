@@ -1,0 +1,305 @@
+package org.tunetap.ui.home
+
+import android.Manifest
+import android.app.Activity
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import org.tunetap.recognition.ListenMode
+import org.tunetap.recognition.Provider
+import org.tunetap.recognition.RecognitionError
+import org.tunetap.recognition.Song
+import org.tunetap.session.ListenState
+import org.tunetap.ui.result.Artwork
+import org.tunetap.ui.result.ResultSheet
+import org.tunetap.ui.theme.TuneTap
+
+/** Modes shown on the home screen. Phone audio joins in stage 2. */
+private val HomeModes = listOf(ListenMode.AROUND_ME, ListenMode.HUM)
+
+@Composable
+fun HomeRoute(vm: HomeViewModel = hiltViewModel()) {
+    val context = LocalContext.current
+    val state by vm.state.collectAsStateWithLifecycle()
+    val levels by vm.levels.collectAsStateWithLifecycle()
+    val mode by vm.mode.collectAsStateWithLifecycle()
+    val provider by vm.provider.collectAsStateWithLifecycle()
+    val sheetOpen by vm.sheetOpen.collectAsStateWithLifecycle()
+
+    var askedForMic by rememberSaveable { mutableStateOf(false) }
+    val activity = context as? Activity
+    val micPermanentlyDenied = askedForMic &&
+        activity?.shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO) == false
+
+    val micLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        askedForMic = true
+        if (granted) vm.listen() else vm.permissionDenied()
+    }
+    fun listen() {
+        val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+            PackageManager.PERMISSION_GRANTED
+        if (granted) vm.listen() else micLauncher.launch(Manifest.permission.RECORD_AUDIO)
+    }
+
+    HomeScreen(
+        state = state,
+        levels = levels,
+        mode = mode,
+        provider = provider,
+        micPermanentlyDenied = micPermanentlyDenied,
+        onMode = vm::setMode,
+        onListen = ::listen,
+        onStop = vm::cancel,
+        onAction = { action ->
+            when (action) {
+                StateAction.TRY_AGAIN, StateAction.ALLOW_MIC -> listen()
+                StateAction.USE_AROUND_ME -> vm.setMode(ListenMode.AROUND_ME)
+                StateAction.OPEN_APP_SETTINGS -> context.startActivity(
+                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)),
+                )
+            }
+        },
+        onOpenResult = vm::openSheet,
+    )
+
+    val found = state as? ListenState.Found
+    if (found != null && sheetOpen) {
+        ResultSheet(found.song, found.mode, onDismiss = vm::closeSheet)
+    }
+}
+
+@Composable
+fun HomeScreen(
+    state: ListenState,
+    levels: List<Float>,
+    mode: ListenMode,
+    provider: Provider?,
+    micPermanentlyDenied: Boolean,
+    onMode: (ListenMode) -> Unit,
+    onListen: () -> Unit,
+    onStop: () -> Unit,
+    onAction: (StateAction) -> Unit,
+    onOpenResult: () -> Unit,
+) {
+    val c = TuneTap.colors
+    val haptics = LocalHapticFeedback.current
+    val busy = state is ListenState.Listening || state is ListenState.Identifying
+
+    LaunchedEffect(state::class) {
+        when (state) {
+            is ListenState.Found -> haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+            is ListenState.Failed -> haptics.performHapticFeedback(HapticFeedbackType.Reject)
+            else -> Unit
+        }
+    }
+
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(c.background)
+            .windowInsetsPadding(WindowInsets.safeDrawing)
+            .padding(horizontal = 24.dp),
+    ) {
+        TopBar(provider)
+        Spacer(Modifier.weight(1f))
+
+        Headline(state, mode, provider, micPermanentlyDenied, onAction, onOpenResult)
+
+        Spacer(Modifier.height(32.dp))
+        LevelMeter(
+            levels = levels,
+            phase = when (state) {
+                is ListenState.Listening -> MeterPhase.Live
+                is ListenState.Identifying -> MeterPhase.Working
+                else -> MeterPhase.Idle
+            },
+            active = c.signalInk,
+            rest = c.line,
+            modifier = Modifier.fillMaxWidth().height(84.dp),
+        )
+        Spacer(Modifier.height(20.dp))
+        ModeSwitch(HomeModes, mode, enabled = !busy, onSelect = onMode)
+        Spacer(Modifier.height(14.dp))
+        ListenButton(
+            state = state,
+            onListen = {
+                haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
+                onListen()
+            },
+            onStop = onStop,
+        )
+        Spacer(Modifier.height(12.dp))
+    }
+}
+
+@Composable
+private fun TopBar(provider: Provider?) {
+    val c = TuneTap.colors
+    Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(10.dp).clip(RoundedCornerShape(3.dp)).background(c.signalInk))
+        Spacer(Modifier.width(10.dp))
+        Text("TuneTap", style = TuneTap.type.bodyStrong, color = c.text)
+        Spacer(Modifier.weight(1f))
+        Text(
+            provider?.label?.uppercase() ?: "NO KEY",
+            style = TuneTap.type.eyebrow,
+            color = if (provider == null) c.alert else c.textMuted,
+        )
+    }
+}
+
+/** Stable key per screen state, so the headline animates on meaning, not on every tick. */
+private fun ListenState.key(mode: ListenMode): String = when (this) {
+    ListenState.Idle -> "idle-$mode"
+    is ListenState.Listening -> "listening"
+    is ListenState.Identifying -> "identifying"
+    is ListenState.Found -> "found"
+    is ListenState.Failed -> "failed-${error::class.simpleName}"
+}
+
+@Composable
+private fun Headline(
+    state: ListenState,
+    mode: ListenMode,
+    provider: Provider?,
+    micPermanentlyDenied: Boolean,
+    onAction: (StateAction) -> Unit,
+    onOpenResult: () -> Unit,
+) {
+    val c = TuneTap.colors
+    val t = TuneTap.type
+    AnimatedContent(
+        targetState = state,
+        contentKey = { it.key(mode) },
+        transitionSpec = {
+            (fadeIn(tween(220, delayMillis = 60)) + slideInVertically(tween(320)) { it / 6 }) togetherWith
+                fadeOut(tween(120))
+        },
+        label = "headline",
+    ) { s ->
+        val copy = copyFor(s, mode, provider, micPermanentlyDenied)
+        Column(Modifier.fillMaxWidth()) {
+            val isError = s is ListenState.Failed && s.error !is RecognitionError.NothingFound
+            Text(copy.eyebrow, style = t.eyebrow, color = if (isError) c.alert else c.textMuted)
+            Spacer(Modifier.height(14.dp))
+            if (s is ListenState.Listening) {
+                Countdown(s)
+            } else {
+                Text(copy.headline, style = t.headline, color = c.text)
+            }
+            if (s is ListenState.Found) {
+                Spacer(Modifier.height(20.dp))
+                LastMatch(s.song, onOpenResult)
+            }
+            copy.body?.let {
+                Spacer(Modifier.height(14.dp))
+                Text(it, style = t.body, color = c.textMuted)
+            }
+            if (copy.action != null && copy.actionLabel != null) {
+                Spacer(Modifier.height(16.dp))
+                Text(
+                    copy.actionLabel,
+                    style = t.bodyStrong.copy(textDecoration = TextDecoration.Underline),
+                    color = c.text,
+                    modifier = Modifier.clip(RoundedCornerShape(6.dp))
+                        .clickable { onAction(copy.action) }
+                        .padding(vertical = 6.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun Countdown(s: ListenState.Listening) {
+    val left = ((s.totalMs - s.elapsedMs + 999) / 1000).toInt()
+    Row(verticalAlignment = Alignment.Bottom) {
+        AnimatedContent(
+            targetState = left,
+            transitionSpec = {
+                (slideInVertically(tween(220)) { it / 3 } + fadeIn(tween(160))) togetherWith
+                    (slideOutVertically(tween(220)) { -it / 3 } + fadeOut(tween(120)))
+            },
+            label = "count",
+        ) { n ->
+            Text(n.toString().padStart(2, '0'), style = TuneTap.type.numeral, color = TuneTap.colors.text)
+        }
+        Text(
+            "sec",
+            style = TuneTap.type.bodyStrong,
+            color = TuneTap.colors.textMuted,
+            modifier = Modifier.padding(start = 8.dp, bottom = 22.dp),
+        )
+    }
+}
+
+@Composable
+private fun LastMatch(song: Song, onOpen: () -> Unit) {
+    val c = TuneTap.colors
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(c.surface)
+            .clickable(onClick = onOpen)
+            .padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Artwork(song.artworkUrl, Modifier.size(56.dp))
+        Column(Modifier.weight(1f)) {
+            Text(song.title, style = TuneTap.type.bodyStrong, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(song.artist, style = TuneTap.type.small, color = c.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = "Open result", tint = c.textMuted)
+    }
+}

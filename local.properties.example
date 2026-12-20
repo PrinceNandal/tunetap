@@ -1,0 +1,10 @@
+# Copy the lines below into local.properties (which Android Studio creates and git ignores).
+# Leave a provider blank if you don't use it.
+
+# ACRCloud → console.acrcloud.com → your Audio & Video Recognition project
+ACR_HOST=identify-eu-west-1.acrcloud.com
+ACR_ACCESS_KEY=
+ACR_ACCESS_SECRET=
+
+# AudD → dashboard.audd.io
+AUDD_API_TOKEN=

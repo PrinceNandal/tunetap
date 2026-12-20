@@ -1,0 +1,16 @@
+# Keys live here. Never commit it.
+local.properties
+*.jks
+*.keystore
+keystore.properties
+secrets.properties
+
+.gradle/
+build/
+/captures
+.externalNativeBuild
+.cxx
+.kotlin/
+.idea/
+*.iml
+.DS_Store

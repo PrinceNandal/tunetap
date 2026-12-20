@@ -1,0 +1,48 @@
+package org.tunetap.data
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import org.tunetap.recognition.ListenMode
+import org.tunetap.recognition.Provider
+import javax.inject.Inject
+import javax.inject.Singleton
+
+private val Context.dataStore: DataStore<Preferences> by preferencesDataStore("settings")
+
+data class Settings(
+    val provider: Provider = Provider.ACRCLOUD,
+    val lastMode: ListenMode = ListenMode.AROUND_ME,
+)
+
+@Singleton
+class SettingsRepository @Inject constructor(@ApplicationContext context: Context) {
+    private val store = context.dataStore
+
+    val settings: Flow<Settings> = store.data.map { p ->
+        Settings(
+            provider = p[PROVIDER].toEnum(Provider.ACRCLOUD),
+            lastMode = p[LAST_MODE].toEnum(ListenMode.AROUND_ME),
+        )
+    }
+
+    suspend fun current(): Settings = settings.first()
+
+    suspend fun setProvider(provider: Provider) = store.edit { it[PROVIDER] = provider.name }
+    suspend fun setLastMode(mode: ListenMode) = store.edit { it[LAST_MODE] = mode.name }
+
+    private companion object {
+        val PROVIDER = stringPreferencesKey("provider")
+        val LAST_MODE = stringPreferencesKey("last_mode")
+    }
+}
+
+private inline fun <reified E : Enum<E>> String?.toEnum(default: E): E =
+    this?.let { name -> enumValues<E>().firstOrNull { it.name == name } } ?: default

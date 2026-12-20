@@ -1,0 +1,180 @@
+package org.tunetap.ui.result
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.IosShare
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import coil3.compose.SubcomposeAsyncImage
+import kotlinx.coroutines.delay
+import org.tunetap.recognition.ListenMode
+import org.tunetap.recognition.Song
+import org.tunetap.ui.home.label
+import org.tunetap.ui.theme.TuneTap
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ResultSheet(song: Song, mode: ListenMode, onDismiss: () -> Unit) {
+    val c = TuneTap.colors
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = c.surface,
+        contentColor = c.text,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        dragHandle = {
+            Box(
+                Modifier.padding(top = 12.dp, bottom = 8.dp).size(36.dp, 4.dp)
+                    .clip(RoundedCornerShape(2.dp)).background(c.line),
+            )
+        },
+    ) {
+        ResultContent(song, mode)
+    }
+}
+
+@Composable
+private fun ResultContent(song: Song, mode: ListenMode) {
+    val c = TuneTap.colors
+    val t = TuneTap.type
+    val context = LocalContext.current
+    Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 20.dp).navigationBarsPadding()) {
+        Text(
+            buildString {
+                append("MATCHED · ${song.provider.label.uppercase()}")
+                song.score?.let { append(" · $it%") }
+            },
+            style = t.eyebrow, color = c.signalInk,
+        )
+        Spacer(Modifier.height(16.dp))
+        Row(verticalAlignment = Alignment.Top) {
+            Artwork(song.artworkUrl, Modifier.size(116.dp))
+            Spacer(Modifier.width(18.dp))
+            Column(Modifier.weight(1f)) {
+                Text(song.title, style = t.title, color = c.text, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(8.dp))
+                Text(song.artist, style = t.bodyStrong, color = c.text.copy(alpha = 0.82f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                val meta = listOfNotNull(song.album, song.releaseYear).joinToString(" · ")
+                if (meta.isNotEmpty()) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(meta, style = t.small, color = c.textMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+        Spacer(Modifier.height(28.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            var copied by remember { mutableStateOf(false) }
+            LaunchedEffect(copied) { if (copied) { delay(1600); copied = false } }
+            SheetAction(
+                label = if (copied) "Copied" else "Copy",
+                icon = if (copied) Icons.Rounded.Check else Icons.Rounded.ContentCopy,
+                modifier = Modifier.weight(1f),
+            ) {
+                copy(context, song.displayLine)
+                copied = true
+            }
+            SheetAction("Share", Icons.Rounded.IosShare, Modifier.weight(1f)) { share(context, song) }
+        }
+        Spacer(Modifier.height(16.dp))
+        Text("Heard with ${mode.label()}", style = t.small, color = c.textMuted)
+    }
+}
+
+@Composable
+private fun SheetAction(label: String, icon: ImageVector, modifier: Modifier, onClick: () -> Unit) {
+    val c = TuneTap.colors
+    OutlinedButton(
+        onClick = onClick,
+        modifier = modifier.height(56.dp),
+        shape = RoundedCornerShape(18.dp),
+        border = BorderStroke(1.dp, c.line),
+    ) {
+        Icon(icon, contentDescription = null, tint = c.text, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(label, style = TuneTap.type.bodyStrong, color = c.text)
+    }
+}
+
+/** Cover art, or a quiet placeholder drawn from the app's meter glyph. */
+@Composable
+fun Artwork(url: String?, modifier: Modifier = Modifier) {
+    val c = TuneTap.colors
+    val shape = RoundedCornerShape(16.dp)
+    val frame = modifier.clip(shape).background(c.surfaceRaised).border(1.dp, c.line, shape)
+    if (url == null) {
+        Placeholder(frame)
+    } else {
+        SubcomposeAsyncImage(
+            model = url,
+            contentDescription = "Album art",
+            contentScale = ContentScale.Crop,
+            modifier = frame,
+            loading = { Placeholder(Modifier) },
+            error = { Placeholder(Modifier) },
+        )
+    }
+}
+
+@Composable
+private fun Placeholder(modifier: Modifier) {
+    val c = TuneTap.colors
+    Box(modifier, contentAlignment = Alignment.Center) {
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.Bottom) {
+            listOf(14, 22, 18, 30).forEach { h ->
+                Box(Modifier.size(6.dp, h.dp).clip(RoundedCornerShape(3.dp)).background(c.line))
+            }
+        }
+    }
+}
+
+private fun copy(context: Context, text: String) {
+    context.getSystemService(ClipboardManager::class.java)
+        ?.setPrimaryClip(ClipData.newPlainText("Song", text))
+}
+
+private fun share(context: Context, song: Song) {
+    val link = "https://music.youtube.com/search?q=" + android.net.Uri.encode(song.searchQuery)
+    val send = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_TEXT, "${song.displayLine}\n$link")
+    }
+    context.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+}

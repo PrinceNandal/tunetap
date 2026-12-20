@@ -1,0 +1,9 @@
+<resources>
+    <!-- Only the window: everything visible is drawn by Compose. The ink background
+         stops a white flash before the first frame. -->
+    <style name="Theme.TuneTap" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/ink</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+</resources>

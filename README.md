@@ -1,0 +1,74 @@
+# TuneTap
+
+Find out what song is playing on your Android phone. TuneTap can listen in three ways:
+
+- **Phone audio:** the sound playing on the phone itself, such as Instagram Reels or YouTube, even with earphones in.
+- **Around me:** a song playing nearby, through the microphone.
+- **Hum:** a melody you hum or sing.
+
+It starts from a Quick Settings tile and opens the result straight in your music app. [BitChord](https://github.com/kushagrasinghx/BitChord) is the default.
+
+> **Status:** stage 1 of 7 works: listening through the mic and identifying the song inside the app. Progress is tracked in the [project board and issues](../../issues).
+
+## Setup
+
+1. Install Android Studio and the Android SDK 36.
+2. Clone this repo and open it in Android Studio.
+3. Get recognition keys (see below) and add them to `local.properties` in the project root. Android Studio creates this file and git ignores it. Copy the key names from [`local.properties.example`](local.properties.example):
+
+   ```properties
+   ACR_HOST=identify-eu-west-1.acrcloud.com
+   ACR_ACCESS_KEY=...
+   ACR_ACCESS_SECRET=...
+   AUDD_API_TOKEN=...
+   ```
+
+4. Run the `app` configuration on your phone, or from a terminal:
+
+   ```sh
+   ./gradlew :app:installDebug
+   adb shell am start -n org.tunetap/.ui.MainActivity
+   ```
+
+The keys go into `BuildConfig` when you build. They are never written into the source code or committed.
+
+### Getting an ACRCloud key (default provider, music and humming)
+
+1. Sign up at [console.acrcloud.com](https://console.acrcloud.com). New accounts get a **14-day free trial**. After that it's a paid plan.
+2. Go to **Audio & Video Recognition → Projects → Create project**.
+3. Pick the audio source **Recorded audio** and attach the **ACRCloud Music** bucket. If the console offers a humming bucket or humming option, turn it on as well.
+4. Open the project and copy its **Host**, **Access Key** and **Access Secret** into `ACR_HOST`, `ACR_ACCESS_KEY` and `ACR_ACCESS_SECRET`.
+
+### Getting an AudD token (alternative, recordings only)
+
+Sign up at [dashboard.audd.io](https://dashboard.audd.io) and copy your API token into `AUDD_API_TOKEN`. The first 300 requests are free. AudD doesn't document support for humming.
+
+If only one provider has keys, TuneTap uses that one.
+
+## Privacy
+
+- Audio is recorded into memory and written to a temporary file only while it is being uploaded. The file is deleted as soon as the provider answers, or the next time you listen if the app crashed in between.
+- Only the clip goes to the provider (ACRCloud or AudD). Cover art is looked up by song title and artist through the public iTunes Search API.
+- Nothing is stored except the match itself. History arrives in a later stage.
+
+Keys built into an APK can be pulled out of it. That's fine for a personal build. If you publish TuneTap, put a small proxy server in front of the provider instead.
+
+## Code layout
+
+```
+app/src/main/java/org/tunetap/
+  audio/         mic capture, PCM → mono 16-bit WAV, silence detection
+  recognition/   SongRecognizer interface, ACRCloud and AudD implementations
+  session/       ListenSession: the single place a listen runs
+  data/          settings (DataStore)
+  ui/            Compose screens, theme
+  di/            Hilt modules
+```
+
+Run the unit tests with `./gradlew :app:testDebugUnitTest`.
+
+## License
+
+GPL-3.0. See [LICENSE](LICENSE). This matches BitChord's license.
+
+The Bricolage Grotesque font is under the SIL Open Font License. See [licenses/](licenses/).
