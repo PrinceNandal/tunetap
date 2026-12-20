@@ -53,6 +53,8 @@ import kotlinx.coroutines.delay
 import org.tunetap.recognition.ListenMode
 import org.tunetap.recognition.Song
 import org.tunetap.ui.home.label
+import org.tunetap.ui.history.dayLabel
+import org.tunetap.ui.history.timeLabel
 import org.tunetap.ui.theme.TuneTap
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -62,6 +64,8 @@ fun ResultSheet(
     heardVia: ListenMode,
     fellBack: Boolean,
     onDismiss: () -> Unit,
+    /** When the song was heard, for entries reopened from History. */
+    heardAt: Long? = null,
     open: OpenViewModel = hiltViewModel(),
 ) {
     val c = TuneTap.colors
@@ -90,7 +94,7 @@ fun ResultSheet(
                     Toast.makeText(context, "${target.label} isn't installed", Toast.LENGTH_SHORT).show()
             }
         }
-        ResultContent(song, heardVia, fellBack, default, targets.others(default), launch)
+        ResultContent(song, heardVia, fellBack, heardAt, default, targets.others(default), launch)
     }
 }
 
@@ -99,6 +103,7 @@ private fun ResultContent(
     song: Song,
     heardVia: ListenMode,
     fellBack: Boolean,
+    heardAt: Long?,
     default: OpenTarget,
     others: List<OpenTarget>,
     onOpen: (OpenTarget) -> Unit,
@@ -149,7 +154,13 @@ private fun ResultContent(
         }
         Spacer(Modifier.height(16.dp))
         Text(
-            if (fellBack) "Heard with the mic · phone audio was silent" else "Heard with ${heardVia.label()}",
+            buildString {
+                append(if (fellBack) "Heard with the mic · phone audio was silent" else "Heard with ${heardVia.label()}")
+                heardAt?.let {
+                    val now = System.currentTimeMillis()
+                    append(" · ${dayLabel(it, now).lowercase().replaceFirstChar(Char::uppercase)}, ${timeLabel(it)}")
+                }
+            },
             style = t.small, color = c.textMuted,
         )
     }

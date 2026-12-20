@@ -29,6 +29,8 @@ data class Settings(
     val autoOpen: Boolean = false,
     /** Show the Hum mode. It only appears when ACRCloud keys are set, whatever this says. */
     val humEnabled: Boolean = true,
+    /** Save matches to History. */
+    val keepHistory: Boolean = true,
 )
 
 @Singleton
@@ -43,6 +45,7 @@ class SettingsRepository @Inject constructor(@ApplicationContext context: Contex
             defaultTarget = p[DEFAULT_TARGET],
             autoOpen = p[AUTO_OPEN] ?: false,
             humEnabled = p[HUM_ENABLED] ?: true,
+            keepHistory = p[KEEP_HISTORY] ?: true,
         )
     }
 
@@ -54,6 +57,7 @@ class SettingsRepository @Inject constructor(@ApplicationContext context: Contex
     suspend fun setDefaultTarget(id: String) = store.edit { it[DEFAULT_TARGET] = id }
     suspend fun setAutoOpen(on: Boolean) = store.edit { it[AUTO_OPEN] = on }
     suspend fun setHumEnabled(on: Boolean) = store.edit { it[HUM_ENABLED] = on }
+    suspend fun setKeepHistory(on: Boolean) = store.edit { it[KEEP_HISTORY] = on }
 
     private companion object {
         val PROVIDER = stringPreferencesKey("provider")
@@ -62,6 +66,7 @@ class SettingsRepository @Inject constructor(@ApplicationContext context: Contex
         val DEFAULT_TARGET = stringPreferencesKey("default_target")
         val AUTO_OPEN = booleanPreferencesKey("auto_open")
         val HUM_ENABLED = booleanPreferencesKey("hum_enabled")
+        val KEEP_HISTORY = booleanPreferencesKey("keep_history")
     }
 }
 

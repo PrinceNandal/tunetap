@@ -11,6 +11,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.tunetap.data.SettingsRepository
+import org.tunetap.data.history.HistoryRepository
 import org.tunetap.di.ApplicationScope
 import org.tunetap.recognition.RecognitionError
 import org.tunetap.session.ListenSession
@@ -29,6 +31,8 @@ class SessionWatcher @Inject constructor(
     @ApplicationScope private val scope: CoroutineScope,
     private val session: ListenSession,
     private val results: ResultNotifier,
+    private val history: HistoryRepository,
+    private val settings: SettingsRepository,
 ) {
     fun start() {
         scope.launch {
@@ -38,7 +42,10 @@ class SessionWatcher @Inject constructor(
                     refreshTile()
                     when (state) {
                         is ListenState.Listening -> results.clear()
-                        is ListenState.Found -> if (!appVisible()) results.found(state)
+                        is ListenState.Found -> {
+                            if (settings.current().keepHistory) history.add(state.song, state.heardVia)
+                            if (!appVisible()) results.found(state)
+                        }
                         is ListenState.Failed -> if (!appVisible() && state.error.worthNotifying()) {
                             results.failed(copyFor(state, state.mode, null, micPermanentlyDenied = false))
                         }

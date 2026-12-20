@@ -1,0 +1,80 @@
+package org.tunetap.data.history
+
+import androidx.room.Dao
+import androidx.room.Database
+import androidx.room.Entity
+import androidx.room.Index
+import androidx.room.Insert
+import androidx.room.PrimaryKey
+import androidx.room.Query
+import androidx.room.RoomDatabase
+import kotlinx.coroutines.flow.Flow
+import org.tunetap.recognition.ListenMode
+import org.tunetap.recognition.Provider
+import org.tunetap.recognition.Song
+
+/** One match. Metadata only: no audio, no fingerprint. */
+@Entity(tableName = "history", indices = [Index("matchedAt")])
+data class HistoryEntry(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val title: String,
+    val artist: String,
+    val album: String?,
+    val releaseYear: String?,
+    val artworkUrl: String?,
+    val isrc: String?,
+    val youtubeVideoId: String?,
+    val spotifyTrackId: String?,
+    /** [Provider] name. */
+    val provider: String,
+    /** [ListenMode] name: what was actually heard (phone audio, mic, hum). */
+    val heardVia: String,
+    val matchedAt: Long,
+) {
+    fun toSong() = Song(
+        title = title, artist = artist, album = album, releaseYear = releaseYear,
+        artworkUrl = artworkUrl, isrc = isrc, youtubeVideoId = youtubeVideoId,
+        spotifyTrackId = spotifyTrackId,
+        provider = Provider.entries.firstOrNull { it.name == provider } ?: Provider.SHAZAM,
+    )
+
+    val heardMode: ListenMode get() = ListenMode.entries.firstOrNull { it.name == heardVia } ?: ListenMode.AROUND_ME
+
+    companion object {
+        fun of(song: Song, heardVia: ListenMode, at: Long) = HistoryEntry(
+            title = song.title, artist = song.artist, album = song.album, releaseYear = song.releaseYear,
+            artworkUrl = song.artworkUrl, isrc = song.isrc, youtubeVideoId = song.youtubeVideoId,
+            spotifyTrackId = song.spotifyTrackId, provider = song.provider.name,
+            heardVia = heardVia.name, matchedAt = at,
+        )
+    }
+}
+
+@Dao
+interface HistoryDao {
+    @Query("SELECT * FROM history ORDER BY matchedAt DESC")
+    fun all(): Flow<List<HistoryEntry>>
+
+    @Query("SELECT * FROM history ORDER BY matchedAt DESC LIMIT 1")
+    suspend fun latest(): HistoryEntry?
+
+    @Query("SELECT COUNT(*) FROM history")
+    fun count(): Flow<Int>
+
+    @Insert
+    suspend fun insert(entry: HistoryEntry): Long
+
+    @Query("UPDATE history SET matchedAt = :at WHERE id = :id")
+    suspend fun touch(id: Long, at: Long)
+
+    @Query("DELETE FROM history WHERE id = :id")
+    suspend fun delete(id: Long)
+
+    @Query("DELETE FROM history")
+    suspend fun clear()
+}
+
+@Database(entities = [HistoryEntry::class], version = 1, exportSchema = false)
+abstract class TuneTapDatabase : RoomDatabase() {
+    abstract fun history(): HistoryDao
+}

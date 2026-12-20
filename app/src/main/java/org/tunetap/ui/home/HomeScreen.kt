@@ -41,6 +41,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.IconButton
 import org.tunetap.integrations.linkedapps.OpenResult
@@ -79,6 +80,7 @@ import org.tunetap.ui.theme.TuneTap
 @Composable
 fun HomeRoute(
     onOpenSettings: () -> Unit,
+    onOpenHistory: () -> Unit,
     vm: HomeViewModel = hiltViewModel(),
     open: OpenViewModel = hiltViewModel(),
 ) {
@@ -145,6 +147,7 @@ fun HomeRoute(
         showAddTile = !tileAdded && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU,
         onAddTile = { requestAddTile(context, vm::markTileAdded) },
         onOpenSettings = onOpenSettings,
+        onOpenHistory = onOpenHistory,
         micPermanentlyDenied = micPermanentlyDenied,
         onMode = vm::setMode,
         onListen = ::listen,
@@ -195,6 +198,7 @@ fun HomeScreen(
     showAddTile: Boolean,
     onAddTile: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenHistory: () -> Unit,
     micPermanentlyDenied: Boolean,
     onMode: (ListenMode) -> Unit,
     onListen: () -> Unit,
@@ -221,7 +225,7 @@ fun HomeScreen(
             .windowInsetsPadding(WindowInsets.safeDrawing)
             .padding(horizontal = 24.dp),
     ) {
-        TopBar(provider, showAddTile, onAddTile, onOpenSettings)
+        TopBar(provider, showAddTile, onAddTile, onOpenSettings, onOpenHistory)
         Spacer(Modifier.weight(1f))
 
         Headline(state, mode, provider, micPermanentlyDenied, onAction, onOpenResult)
@@ -254,7 +258,13 @@ fun HomeScreen(
 }
 
 @Composable
-private fun TopBar(provider: Provider?, showAddTile: Boolean, onAddTile: () -> Unit, onOpenSettings: () -> Unit) {
+private fun TopBar(
+    provider: Provider?,
+    showAddTile: Boolean,
+    onAddTile: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onOpenHistory: () -> Unit,
+) {
     val c = TuneTap.colors
     Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(10.dp).clip(RoundedCornerShape(3.dp)).background(c.signalInk))
@@ -279,7 +289,10 @@ private fun TopBar(provider: Provider?, showAddTile: Boolean, onAddTile: () -> U
             style = TuneTap.type.eyebrow,
             color = if (provider == null) c.alert else c.textMuted,
         )
-        IconButton(onClick = onOpenSettings, modifier = Modifier.padding(start = 4.dp)) {
+        IconButton(onClick = onOpenHistory, modifier = Modifier.padding(start = 4.dp)) {
+            Icon(Icons.Rounded.History, contentDescription = "History", tint = c.text)
+        }
+        IconButton(onClick = onOpenSettings) {
             Icon(Icons.Rounded.Tune, contentDescription = "Settings", tint = c.text)
         }
     }
