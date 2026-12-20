@@ -18,6 +18,10 @@ import org.tunetap.recognition.RecognitionError
 import org.tunetap.session.ListenSession
 import org.tunetap.ui.MainActivity
 import org.tunetap.recognition.RecognitionRepository
+import org.tunetap.access.PhoneAudioAccess
+import org.tunetap.ui.home.ConsentNoteSheet
+import org.tunetap.ui.theme.TuneTapTheme
+import androidx.activity.compose.setContent
 import javax.inject.Inject
 
 /**
@@ -32,6 +36,10 @@ class ListenActivity : ComponentActivity() {
     @Inject lateinit var settings: SettingsRepository
     @Inject lateinit var session: ListenSession
     @Inject lateinit var recognition: RecognitionRepository
+    @Inject lateinit var access: PhoneAudioAccess
+
+    /** Show the one-time "Android will say share your screen" note before its prompt. */
+    private var explainFirst = false
 
     private var mode: ListenMode = ListenMode.AUTO
 
@@ -67,7 +75,9 @@ class ListenActivity : ComponentActivity() {
         }
         lifecycleScope.launch {
             val s = settings.current()
-            mode = if (s.lastMode == ListenMode.HUM && !recognition.humAvailable(s)) ListenMode.AUTO else s.lastMode
+            val wanted = s.tileMode ?: s.lastMode
+            mode = if (wanted == ListenMode.HUM && !recognition.humAvailable(s)) ListenMode.AUTO else wanted
+            explainFirst = !s.consentExplained && !access.promptSkipped()
             if (has(Manifest.permission.RECORD_AUDIO)) {
                 begin()
             } else {
@@ -81,12 +91,34 @@ class ListenActivity : ComponentActivity() {
     }
 
     private fun begin() {
-        if (mode.needsProjection) {
+        if (mode.needsProjection && explainFirst) {
+            setContent {
+                TuneTapTheme {
+                    ConsentNoteSheet(
+                        onContinue = {
+                            markExplained()
+                            consent.launch(RecognitionService.consentIntent(this))
+                        },
+                        onSkipForGood = {
+                            markExplained()
+                            startActivity(MainActivity.open(this, MainActivity.ROUTE_PHONE_AUDIO))
+                            finish()
+                        },
+                        onDismiss = { finish() },
+                    )
+                }
+            }
+        } else if (mode.needsProjection) {
             consent.launch(RecognitionService.consentIntent(this))
         } else {
             RecognitionService.start(this, mode)
             finish()
         }
+    }
+
+    private fun markExplained() {
+        explainFirst = false
+        lifecycleScope.launch { settings.setConsentExplained() }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {

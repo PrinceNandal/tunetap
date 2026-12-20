@@ -8,6 +8,7 @@ import android.widget.Toast
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.tunetap.integrations.linkedapps.OpenResult
+import org.tunetap.integrations.linkedapps.message
 import org.tunetap.integrations.linkedapps.OpenTarget
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -86,13 +87,9 @@ fun ResultSheet(
         val default by open.defaultTarget.collectAsStateWithLifecycle()
         val context = LocalContext.current
         val launch: (OpenTarget) -> Unit = { target ->
-            when (open.open(context, target, song)) {
-                OpenResult.Opened -> onDismiss()
-                OpenResult.CopiedInstead ->
-                    Toast.makeText(context, "Couldn't open ${target.label}. Title copied.", Toast.LENGTH_SHORT).show()
-                OpenResult.NotInstalled ->
-                    Toast.makeText(context, "${target.label} isn't installed", Toast.LENGTH_SHORT).show()
-            }
+            val result = open.open(context, target, song)
+            if (result == OpenResult.Opened || result == OpenResult.OpenedWithCopy) onDismiss()
+            result.message(target)?.let { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
         }
         ResultContent(song, heardVia, fellBack, heardAt, default, targets.others(default), launch)
     }

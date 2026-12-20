@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
@@ -31,6 +32,12 @@ data class Settings(
     val humEnabled: Boolean = true,
     /** Save matches to History. */
     val keepHistory: Boolean = true,
+    /** Package names of apps linked under "Open results in". */
+    val linkedApps: Set<String> = emptySet(),
+    /** What the tile listens with; null = whatever was last picked in the app. */
+    val tileMode: ListenMode? = null,
+    /** Whether the "Android will ask to share your screen" note has been shown. */
+    val consentExplained: Boolean = false,
 )
 
 @Singleton
@@ -46,6 +53,9 @@ class SettingsRepository @Inject constructor(@ApplicationContext context: Contex
             autoOpen = p[AUTO_OPEN] ?: false,
             humEnabled = p[HUM_ENABLED] ?: true,
             keepHistory = p[KEEP_HISTORY] ?: true,
+            linkedApps = p[LINKED_APPS] ?: emptySet(),
+            tileMode = p[TILE_MODE]?.let { name -> ListenMode.entries.firstOrNull { it.name == name } },
+            consentExplained = p[CONSENT_EXPLAINED] ?: false,
         )
     }
 
@@ -58,6 +68,10 @@ class SettingsRepository @Inject constructor(@ApplicationContext context: Contex
     suspend fun setAutoOpen(on: Boolean) = store.edit { it[AUTO_OPEN] = on }
     suspend fun setHumEnabled(on: Boolean) = store.edit { it[HUM_ENABLED] = on }
     suspend fun setKeepHistory(on: Boolean) = store.edit { it[KEEP_HISTORY] = on }
+    suspend fun setTileMode(mode: ListenMode?) = store.edit { if (mode == null) it.remove(TILE_MODE) else it[TILE_MODE] = mode.name }
+    suspend fun setConsentExplained() = store.edit { it[CONSENT_EXPLAINED] = true }
+    suspend fun linkApp(pkg: String) = store.edit { it[LINKED_APPS] = (it[LINKED_APPS] ?: emptySet()) + pkg }
+    suspend fun unlinkApp(pkg: String) = store.edit { it[LINKED_APPS] = (it[LINKED_APPS] ?: emptySet()) - pkg }
 
     private companion object {
         val PROVIDER = stringPreferencesKey("provider")
@@ -67,6 +81,9 @@ class SettingsRepository @Inject constructor(@ApplicationContext context: Contex
         val AUTO_OPEN = booleanPreferencesKey("auto_open")
         val HUM_ENABLED = booleanPreferencesKey("hum_enabled")
         val KEEP_HISTORY = booleanPreferencesKey("keep_history")
+        val LINKED_APPS = stringSetPreferencesKey("linked_apps")
+        val TILE_MODE = stringPreferencesKey("tile_mode")
+        val CONSENT_EXPLAINED = booleanPreferencesKey("consent_explained")
     }
 }
 

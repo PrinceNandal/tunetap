@@ -50,7 +50,7 @@ class RecognitionTileService : TileService() {
     override fun onStartListening() {
         watching?.cancel()
         watching = scope.launch {
-            combine(session.state, settings.settings) { s, prefs -> TileLook.of(s, prefs.lastMode) }
+            combine(session.state, settings.settings) { s, prefs -> TileLook.of(s, prefs.tileMode ?: prefs.lastMode) }
                 .distinctUntilChanged()
                 .collect(::render)
         }

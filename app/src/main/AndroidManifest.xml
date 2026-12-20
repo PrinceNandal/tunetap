@@ -18,6 +18,15 @@
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.APP_MUSIC" />
         </intent>
+        <!-- "Link another app": list launchable apps, and check which take a search. -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.SEARCH" />
+        </intent>
+        <package android:name="moe.shizuku.privileged.api" />
         <package android:name="com.music.bitchord" />
         <package android:name="com.dev.bitchord" />
         <package android:name="com.google.android.apps.youtube.music" />
@@ -92,5 +101,14 @@
             android:name=".service.RecognitionService"
             android:exported="false"
             android:foregroundServiceType="mediaProjection|microphone" />
+        <!-- Lets Shizuku hand TuneTap its binder; only used for the one-time "skip the prompt" setup. -->
+        <provider
+            android:name="rikka.shizuku.ShizukuProvider"
+            android:authorities="${applicationId}.shizuku"
+            android:enabled="true"
+            android:exported="true"
+            android:multiprocess="false"
+            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
+
     </application>
 </manifest>

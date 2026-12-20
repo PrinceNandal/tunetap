@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import org.tunetap.access.PhoneAudioAccess
 import org.tunetap.data.SettingsRepository
 import org.tunetap.recognition.ListenMode
 import org.tunetap.recognition.Provider
@@ -26,6 +27,7 @@ class HomeViewModel @Inject constructor(
     private val session: ListenSession,
     private val settings: SettingsRepository,
     private val recognition: RecognitionRepository,
+    private val access: PhoneAudioAccess,
 ) : ViewModel() {
 
     val state: StateFlow<ListenState> = session.state
@@ -44,6 +46,17 @@ class HomeViewModel @Inject constructor(
     val provider: StateFlow<Provider?> = settings.settings.map { s ->
         recognition.order(s.provider).firstOrNull()?.provider
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    private val _promptSkipped = MutableStateFlow(access.promptSkipped())
+    /** Phone audio won't show Android's screen-share prompt (set up once in Settings). */
+    val promptSkipped: StateFlow<Boolean> = _promptSkipped.asStateFlow()
+
+    /** The "Android will ask to share your screen" note has been seen. */
+    val consentExplained: StateFlow<Boolean> = settings.settings.map { it.consentExplained }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, true)
+
+    fun refreshAccess() { _promptSkipped.value = access.promptSkipped() }
+    fun markConsentExplained() { viewModelScope.launch { settings.setConsentExplained() } }
 
     val tileAdded: StateFlow<Boolean> = settings.settings.map { it.tileAdded }
         .stateIn(viewModelScope, SharingStarted.Eagerly, true)

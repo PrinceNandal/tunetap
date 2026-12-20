@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
 import org.tunetap.integrations.bitchord.BitChord
 import org.tunetap.integrations.linkedapps.LinkKind
+import org.tunetap.integrations.linkedapps.OpenStyle
 import org.tunetap.integrations.linkedapps.OpenTarget
 import org.tunetap.integrations.linkedapps.available
 import org.tunetap.ui.theme.TuneTap
@@ -122,10 +123,14 @@ fun AlsoOpenIn(targets: List<OpenTarget>, onOpen: (OpenTarget) -> Unit, modifier
 
 /** The app's real launcher icon when installed; otherwise a lettered tile. */
 @Composable
-fun AppIcon(target: OpenTarget, size: Dp) {
+fun AppIcon(target: OpenTarget, size: Dp) = PackageIcon(target.packageName, target.label, size)
+
+/** An installed app's launcher icon, or a lettered tile when there isn't one. */
+@Composable
+fun PackageIcon(packageName: String?, label: String, size: Dp) {
     val context = LocalContext.current
-    val bitmap = remember(target.packageName) {
-        target.packageName?.let { pkg ->
+    val bitmap = remember(packageName) {
+        packageName?.let { pkg ->
             runCatching { context.packageManager.getApplicationIcon(pkg).toBitmap(128, 128).asImageBitmap() }.getOrNull()
         }
     }
@@ -137,7 +142,7 @@ fun AppIcon(target: OpenTarget, size: Dp) {
             Modifier.size(size).clip(RoundedCornerShape(size / 4)).background(c.surfaceRaised),
             contentAlignment = Alignment.Center,
         ) {
-            Text(target.label.take(1), style = TuneTap.type.bodyStrong, color = c.text)
+            Text(label.take(1), style = TuneTap.type.bodyStrong, color = c.text)
         }
     }
 }
@@ -146,6 +151,11 @@ fun AppIcon(target: OpenTarget, size: Dp) {
 fun OpenTarget.howItOpens(): String = when (this) {
     is OpenTarget.BitChordApp -> if (installed) "Plays the exact track, or the best match" else "Not installed"
     is OpenTarget.SearchApp -> "Plays the best match"
+    is OpenTarget.CustomApp -> when (style) {
+        OpenStyle.PLAY -> "Plays the best match"
+        OpenStyle.SEARCH -> "Searches for the song"
+        OpenStyle.LAUNCH -> "Opens the app, with the title copied"
+    }
     is OpenTarget.Link -> when {
         packageName != null -> "Opens the song in the app"
         kind == LinkKind.SPOTIFY -> "Not installed, opens in the browser"

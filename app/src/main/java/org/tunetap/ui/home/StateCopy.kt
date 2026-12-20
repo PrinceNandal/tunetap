@@ -23,10 +23,16 @@ fun ListenMode.label(): String = when (this) {
     ListenMode.HUM -> "Hum"
 }
 
-fun copyFor(state: ListenState, mode: ListenMode, provider: Provider?, micPermanentlyDenied: Boolean): StateCopy {
+fun copyFor(
+    state: ListenState,
+    mode: ListenMode,
+    provider: Provider?,
+    micPermanentlyDenied: Boolean,
+    promptSkipped: Boolean = false,
+): StateCopy {
     val via = provider?.label ?: "the recogniser"
     return when (state) {
-        ListenState.Idle -> idleCopy(mode)
+        ListenState.Idle -> idleCopy(mode, promptSkipped)
         is ListenState.Listening -> StateCopy(
             eyebrow = if (state.fellBack) "SWITCHED TO MIC" else "LISTENING · ${state.source.label().uppercase()}",
             headline = "",
@@ -53,24 +59,29 @@ fun copyFor(state: ListenState, mode: ListenMode, provider: Provider?, micPerman
 
 private const val CONSENT_NOTE = "Android asks to share your screen; only the sound is used."
 
-private fun idleCopy(mode: ListenMode) = when (mode) {
+private fun idleCopy(mode: ListenMode, promptSkipped: Boolean): StateCopy {
+    val consent = if (promptSkipped) "" else " $CONSENT_NOTE"
+    return idleCopyFor(mode, consent)
+}
+
+private fun idleCopyFor(mode: ListenMode, consent: String) = when (mode) {
     ListenMode.AUTO -> StateCopy(
-        eyebrow = "AUTO · 10 S",
+        eyebrow = "AUTO · UP TO 10 S",
         headline = "What's\nplaying?",
-        body = "Hears this phone first, earphones in or not, and switches to the mic if an app blocks it. $CONSENT_NOTE",
+        body = "Hears this phone first, earphones in or not, and switches to the mic if an app blocks it.$consent",
     )
     ListenMode.HUM -> StateCopy(
-        eyebrow = "HUM OR SING · 12 S",
+        eyebrow = "HUM OR SING · UP TO 12 S",
         headline = "Hum\nit.",
         body = "Hum, sing or whistle the melody. Humming matches are rougher than recordings, so give it a full line.",
     )
     ListenMode.PHONE_AUDIO -> StateCopy(
-        eyebrow = "PHONE AUDIO · 10 S",
+        eyebrow = "PHONE AUDIO · UP TO 10 S",
         headline = "What's\nplaying?",
-        body = "Hears what's playing on this phone, earphones in or not. $CONSENT_NOTE",
+        body = "Hears what's playing on this phone, earphones in or not.$consent",
     )
     ListenMode.AROUND_ME -> StateCopy(
-        eyebrow = "AROUND ME · 10 S",
+        eyebrow = "AROUND ME · UP TO 10 S",
         headline = "What's\nplaying?",
         body = "Hold the phone near the speaker. Ten seconds is usually plenty.",
     )

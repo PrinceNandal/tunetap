@@ -29,11 +29,11 @@ class OpenSongActivity : ComponentActivity() {
         val targetId = intent.getStringExtra(EXTRA_TARGET)
         if (song != null) {
             val target = linkedApps.resolveDefault(targetId)
-            when (opener.open(this, target, song)) {
-                OpenResult.Opened -> NotificationManagerCompat.from(this).cancel(ResultNotifier.ID_RESULT)
-                OpenResult.CopiedInstead -> Toast.makeText(this, "Couldn't open ${target.label}. Title copied.", Toast.LENGTH_SHORT).show()
-                OpenResult.NotInstalled -> Toast.makeText(this, "${target.label} isn't installed", Toast.LENGTH_SHORT).show()
+            val result = opener.open(this, target, song)
+            if (result == OpenResult.Opened || result == OpenResult.OpenedWithCopy) {
+                NotificationManagerCompat.from(this).cancel(ResultNotifier.ID_RESULT)
             }
+            result.message(target)?.let { Toast.makeText(this, it, Toast.LENGTH_LONG).show() }
         }
         finish()
     }

@@ -65,6 +65,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.tunetap.recognition.ListenMode
 import org.tunetap.recognition.Provider
@@ -81,6 +82,7 @@ import org.tunetap.ui.theme.TuneTap
 fun HomeRoute(
     onOpenSettings: () -> Unit,
     onOpenHistory: () -> Unit,
+    onOpenPhoneAudio: () -> Unit,
     vm: HomeViewModel = hiltViewModel(),
     open: OpenViewModel = hiltViewModel(),
 ) {
@@ -90,6 +92,13 @@ fun HomeRoute(
     val mode by vm.mode.collectAsStateWithLifecycle()
     val provider by vm.provider.collectAsStateWithLifecycle()
     val modes by vm.modes.collectAsStateWithLifecycle()
+    val promptSkipped by vm.promptSkipped.collectAsStateWithLifecycle()
+    val consentExplained by vm.consentExplained.collectAsStateWithLifecycle()
+    var showConsentNote by rememberSaveable { mutableStateOf(false) }
+    LifecycleResumeEffect(Unit) {
+        vm.refreshAccess()
+        onPauseOrDispose { }
+    }
     val sheetOpen by vm.sheetOpen.collectAsStateWithLifecycle()
     val tileAdded by vm.tileAdded.collectAsStateWithLifecycle()
 
@@ -97,7 +106,7 @@ fun HomeRoute(
     LaunchedEffect(vm) {
         vm.newMatches.collect { found ->
             val opened = open.autoOpen.value &&
-                open.openDefault(context, found.song) == OpenResult.Opened
+                open.openDefault(context, found.song).let { it == OpenResult.Opened || it == OpenResult.OpenedWithCopy }
             if (!opened) vm.openSheet()
         }
     }
@@ -118,8 +127,12 @@ fun HomeRoute(
     // Step 2: start the service directly, or via consent for phone audio.
     fun begin() {
         if (vm.isBusy) return
-        if (mode.needsProjection) consentLauncher.launch(RecognitionService.consentIntent(context))
-        else RecognitionService.start(context, mode)
+        when {
+            !mode.needsProjection -> RecognitionService.start(context, mode)
+            // First time: say why Android is about to talk about the screen.
+            !promptSkipped && !consentExplained -> showConsentNote = true
+            else -> consentLauncher.launch(RecognitionService.consentIntent(context))
+        }
     }
     // Step 1: the mic (playback capture needs it too) and, once, notifications.
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
@@ -143,6 +156,7 @@ fun HomeRoute(
         levels = levels,
         mode = mode,
         modes = modes,
+        promptSkipped = promptSkipped,
         provider = provider,
         showAddTile = !tileAdded && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU,
         onAddTile = { requestAddTile(context, vm::markTileAdded) },
@@ -163,6 +177,22 @@ fun HomeRoute(
         },
         onOpenResult = vm::openSheet,
     )
+
+    if (showConsentNote) {
+        ConsentNoteSheet(
+            onContinue = {
+                showConsentNote = false
+                vm.markConsentExplained()
+                consentLauncher.launch(RecognitionService.consentIntent(context))
+            },
+            onSkipForGood = {
+                showConsentNote = false
+                vm.markConsentExplained()
+                onOpenPhoneAudio()
+            },
+            onDismiss = { showConsentNote = false },
+        )
+    }
 
     val found = state as? ListenState.Found
     if (found != null && sheetOpen) {
@@ -194,6 +224,7 @@ fun HomeScreen(
     levels: List<Float>,
     mode: ListenMode,
     modes: List<ListenMode>,
+    promptSkipped: Boolean,
     provider: Provider?,
     showAddTile: Boolean,
     onAddTile: () -> Unit,
@@ -228,7 +259,7 @@ fun HomeScreen(
         TopBar(provider, showAddTile, onAddTile, onOpenSettings, onOpenHistory)
         Spacer(Modifier.weight(1f))
 
-        Headline(state, mode, provider, micPermanentlyDenied, onAction, onOpenResult)
+        Headline(state, mode, provider, micPermanentlyDenied, promptSkipped, onAction, onOpenResult)
 
         Spacer(Modifier.height(32.dp))
         LevelMeter(
@@ -313,6 +344,7 @@ private fun Headline(
     mode: ListenMode,
     provider: Provider?,
     micPermanentlyDenied: Boolean,
+    promptSkipped: Boolean,
     onAction: (StateAction) -> Unit,
     onOpenResult: () -> Unit,
 ) {
@@ -327,7 +359,7 @@ private fun Headline(
         },
         label = "headline",
     ) { s ->
-        val copy = copyFor(s, mode, provider, micPermanentlyDenied)
+        val copy = copyFor(s, mode, provider, micPermanentlyDenied, promptSkipped)
         Column(Modifier.fillMaxWidth()) {
             val isError = s is ListenState.Failed && s.error !is RecognitionError.NothingFound
             Text(copy.eyebrow, style = t.eyebrow, color = if (isError) c.alert else c.textMuted)

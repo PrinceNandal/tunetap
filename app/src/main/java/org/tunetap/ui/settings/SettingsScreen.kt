@@ -1,12 +1,18 @@
 package org.tunetap.ui.settings
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -27,64 +33,215 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import org.tunetap.BuildConfig
 import org.tunetap.integrations.linkedapps.OpenTarget
 import org.tunetap.integrations.linkedapps.available
-import org.tunetap.recognition.Provider
+import org.tunetap.recognition.ListenMode
+import org.tunetap.ui.home.label
 import org.tunetap.ui.result.AppIcon
 import org.tunetap.ui.result.OpenViewModel
 import org.tunetap.ui.result.howItOpens
 import org.tunetap.ui.theme.TuneTap
 
+private const val SOURCE_URL = "https://github.com/PrinceNandal/tunetap"
+
 @Composable
 fun SettingsRoute(
     onBack: () -> Unit,
+    onPhoneAudio: () -> Unit,
     open: OpenViewModel = hiltViewModel(),
-    rec: RecognitionSettingsViewModel = hiltViewModel(),
+    vm: SettingsViewModel = hiltViewModel(),
 ) {
     val targets by open.targets.collectAsStateWithLifecycle()
     val default by open.defaultTarget.collectAsStateWithLifecycle()
     val autoOpen by open.autoOpen.collectAsStateWithLifecycle()
-    val provider by rec.provider.collectAsStateWithLifecycle()
-    val humEnabled by rec.humEnabled.collectAsStateWithLifecycle()
-    // Pick up an app installed while we were away (e.g. BitChord from GitHub).
+    val prefs by vm.prefs.collectAsStateWithLifecycle()
+    val provider by vm.provider.collectAsStateWithLifecycle()
+    val tileModes by vm.tileModes.collectAsStateWithLifecycle()
+    val historyCount by vm.historyCount.collectAsStateWithLifecycle()
+    val promptSkipped by vm.promptSkipped.collectAsStateWithLifecycle()
+    var picking by rememberSaveable { mutableStateOf(false) }
+    var confirmClear by rememberSaveable { mutableStateOf(false) }
+    val context = LocalContext.current
+
+    // Pick up apps installed, and the prompt set up, while we were away.
     LifecycleResumeEffect(Unit) {
         open.refresh()
+        vm.refresh()
         onPauseOrDispose { }
     }
-    SettingsScreen(
-        targets, default, autoOpen, onBack, open::setDefault, open::setAutoOpen,
-        recognition = RecognitionSection(rec.options, provider, rec.canHum, humEnabled, rec::setProvider, rec::setHumEnabled),
-    )
+
+    SettingsPage(onBack) {
+        Section("IDENTIFY WITH", "Who matches the clip. If it's down or out of lookups, TuneTap tries the next one.") {
+            Card(Modifier.selectableGroup()) {
+                vm.options.forEachIndexed { i, o ->
+                    if (i > 0) Divider(start = 18.dp)
+                    ChoiceRow(o.provider.label, o.note, selected = o.provider == provider, enabled = o.available) {
+                        vm.setProvider(o.provider)
+                    }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            ToggleRow(
+                title = "Hum mode",
+                note = if (vm.canHum) "Shows the Hum tab. Humming always goes to ACRCloud, whichever provider is picked above."
+                else "Needs ACRCloud keys: Shazam and AudD can't match humming.",
+                checked = vm.canHum && prefs.humEnabled,
+                enabled = vm.canHum,
+                onChange = vm::setHumEnabled,
+            )
+        }
+
+        Section("PHONE AUDIO", "To hear other apps, Android makes TuneTap ask as if it were sharing the screen. Only the sound is used.") {
+            LinkRow(
+                title = if (promptSkipped) "Prompt skipped" else "Skip the screen-share prompt",
+                note = if (promptSkipped) "Phone audio starts straight away. The sharing chip still shows while it listens."
+                else "A one-time setup, with Shizuku or a computer.",
+                accent = promptSkipped,
+                onClick = onPhoneAudio,
+            )
+        }
+
+        Section("QUICK SETTINGS TILE", "What one tap on the tile listens with.") {
+            Pills(
+                options = listOf<ListenMode?>(null) + tileModes,
+                selected = prefs.tileMode?.takeIf { it in tileModes },
+                label = { it?.label() ?: "Same as the app" },
+                onSelect = vm::setTileMode,
+            )
+        }
+
+        Section("OPEN RESULTS IN", "Where a song goes when you tap Open, or the result notification.") {
+            Card(Modifier.selectableGroup()) {
+                targets.forEachIndexed { i, target ->
+                    if (i > 0) Divider(start = 70.dp)
+                    TargetRow(
+                        target,
+                        selected = target.id == default.id,
+                        onSelect = { open.setDefault(target) },
+                        onRemove = (target as? OpenTarget.CustomApp)?.let { { open.unlink(it) } },
+                    )
+                }
+                Divider(start = 70.dp)
+                Row(
+                    Modifier.fillMaxWidth().clickable { picking = true }.padding(horizontal = 18.dp, vertical = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        Modifier.size(36.dp).clip(RoundedCornerShape(9.dp)).border(1.5.dp, TuneTap.colors.line, RoundedCornerShape(9.dp)),
+                        contentAlignment = Alignment.Center,
+                    ) { Icon(Icons.Rounded.Add, contentDescription = null, tint = TuneTap.colors.text, modifier = Modifier.size(20.dp)) }
+                    Spacer(Modifier.width(16.dp))
+                    Column {
+                        Text("Link another app", style = TuneTap.type.bodyStrong, color = TuneTap.colors.text)
+                        Text("Any music app on this phone", style = TuneTap.type.small, color = TuneTap.colors.textMuted)
+                    }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            ToggleRow(
+                title = "Open automatically",
+                note = "Opens ${default.label} the moment a song is found. From the tile, Android needs one tap: " +
+                    "the result notification then opens it directly.",
+                checked = autoOpen,
+                onChange = { open.setAutoOpen(it) },
+            )
+        }
+
+        Section("HISTORY", "Kept on this phone only: title, artist and cover, never the audio.") {
+            ToggleRow(
+                title = "Save matches",
+                note = when (historyCount) {
+                    0 -> "Nothing saved yet."
+                    1 -> "1 song saved."
+                    else -> "$historyCount songs saved."
+                },
+                checked = prefs.keepHistory,
+                onChange = vm::setKeepHistory,
+            )
+            if (historyCount > 0) {
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    "Clear history",
+                    style = TuneTap.type.bodyStrong, color = TuneTap.colors.alert,
+                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { confirmClear = true }.padding(vertical = 8.dp, horizontal = 4.dp),
+                )
+            }
+        }
+
+        Section("ABOUT", null) {
+            Card {
+                InfoRow("Version", BuildConfig.VERSION_NAME)
+                Divider(start = 18.dp)
+                InfoRow("Source code", "github.com/PrinceNandal/tunetap") {
+                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(SOURCE_URL)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            Text(
+                "TuneTap is free software under the GPL-3.0. Shazam fingerprinting is ported from SongRec (GPL-3.0); " +
+                    "TuneTap isn't affiliated with Shazam, Apple, AudD or ACRCloud. Type is Bricolage Grotesque (SIL OFL).",
+                style = TuneTap.type.small, color = TuneTap.colors.textMuted,
+            )
+        }
+    }
+
+    if (picking) {
+        AppPickerSheet(
+            load = open::installedApps,
+            exclude = targets.mapNotNull { it.packageName }.toSet(),
+            onPick = { open.link(it.packageName); picking = false },
+            onDismiss = { picking = false },
+        )
+    }
+    if (confirmClear) {
+        val c = TuneTap.colors
+        AlertDialog(
+            onDismissRequest = { confirmClear = false },
+            containerColor = c.surface, titleContentColor = c.text, textContentColor = c.textMuted,
+            title = { Text("Clear history?", style = TuneTap.type.bodyStrong) },
+            text = { Text("All $historyCount songs will be removed from this phone.", style = TuneTap.type.body) },
+            confirmButton = {
+                TextButton(onClick = { vm.clearHistory(); confirmClear = false }) {
+                    Text("Clear", style = TuneTap.type.bodyStrong, color = c.alert)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmClear = false }) { Text("Keep", style = TuneTap.type.bodyStrong, color = c.text) }
+            },
+        )
+    }
 }
 
+/** The page frame shared by Settings and its sub-pages: back arrow, big title, scrolling body. */
 @Composable
-fun SettingsScreen(
-    targets: List<OpenTarget>,
-    default: OpenTarget,
-    autoOpen: Boolean,
-    onBack: () -> Unit,
-    onDefault: (OpenTarget) -> Unit,
-    onAutoOpen: (Boolean) -> Unit,
-    recognition: RecognitionSection,
-) {
+fun SettingsPage(onBack: () -> Unit, title: String = "Settings", content: @Composable ColumnScope.() -> Unit) {
     val c = TuneTap.colors
-    val t = TuneTap.type
     Column(
         Modifier
             .fillMaxSize()
@@ -94,93 +251,34 @@ fun SettingsScreen(
             .padding(horizontal = 24.dp),
     ) {
         Row(Modifier.height(56.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack, modifier = Modifier.padding(start = 0.dp)) {
+            IconButton(onClick = onBack) {
                 Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = c.text)
             }
         }
         Spacer(Modifier.height(24.dp))
-        Text("Settings", style = t.headline, color = c.text)
+        Text(title, style = TuneTap.type.headline, color = c.text)
         Spacer(Modifier.height(36.dp))
-
-        Text("IDENTIFY WITH", style = t.eyebrow, color = c.textMuted)
-        Spacer(Modifier.height(6.dp))
-        Text(
-            "Who matches the clip. If it's down or out of lookups, TuneTap tries the next one.",
-            style = t.body, color = c.textMuted,
-        )
-        Spacer(Modifier.height(16.dp))
-        Card(Modifier.selectableGroup()) {
-            recognition.options.forEachIndexed { i, o ->
-                if (i > 0) Divider(start = 18.dp)
-                ChoiceRow(
-                    title = o.provider.label,
-                    note = o.note,
-                    selected = o.provider == recognition.selected,
-                    enabled = o.available,
-                    onSelect = { recognition.onSelect(o.provider) },
-                )
-            }
-        }
-        Spacer(Modifier.height(12.dp))
-        ToggleRow(
-            title = "Hum mode",
-            note = if (recognition.canHum) "Shows the Hum tab. Humming always goes to ACRCloud, whichever provider is picked above."
-            else "Needs ACRCloud keys: Shazam and AudD can't match humming.",
-            checked = recognition.canHum && recognition.humEnabled,
-            enabled = recognition.canHum,
-            onChange = recognition.onHumEnabled,
-        )
-
-        Spacer(Modifier.height(40.dp))
-
-        Text("OPEN RESULTS IN", style = t.eyebrow, color = c.textMuted)
-        Spacer(Modifier.height(6.dp))
-        Text(
-            "Where a song goes when you tap Open, or the result notification.",
-            style = t.body, color = c.textMuted,
-        )
-        Spacer(Modifier.height(16.dp))
-        Column(
-            Modifier
-                .clip(RoundedCornerShape(22.dp))
-                .background(c.surface)
-                .selectableGroup(),
-        ) {
-            targets.forEachIndexed { i, target ->
-                if (i > 0) Divider(start = 70.dp)
-                TargetRow(target, selected = target.id == default.id, onSelect = { onDefault(target) })
-            }
-        }
-
-        Spacer(Modifier.height(12.dp))
-        ToggleRow(
-            title = "Open automatically",
-            note = "Opens ${default.label} the moment a song is found. From the tile, Android needs one tap: " +
-                "the result notification then opens it directly.",
-            checked = autoOpen,
-            onChange = onAutoOpen,
-        )
-        Spacer(Modifier.height(32.dp))
+        content()
+        Spacer(Modifier.height(24.dp))
     }
 }
 
-/** The provider part of Settings, bundled so the screen stays previewable. */
-class RecognitionSection(
-    val options: List<ProviderOption>,
-    val selected: Provider,
-    val canHum: Boolean,
-    val humEnabled: Boolean,
-    val onSelect: (Provider) -> Unit,
-    val onHumEnabled: (Boolean) -> Unit,
-)
+@Composable
+fun Section(eyebrow: String, intro: String?, content: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.padding(bottom = 40.dp)) {
+        Text(eyebrow, style = TuneTap.type.eyebrow, color = TuneTap.colors.textMuted)
+        if (intro != null) {
+            Spacer(Modifier.height(6.dp))
+            Text(intro, style = TuneTap.type.body, color = TuneTap.colors.textMuted)
+        }
+        Spacer(Modifier.height(16.dp))
+        content()
+    }
+}
 
 @Composable
-private fun Card(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    Column(
-        modifier
-            .clip(RoundedCornerShape(22.dp))
-            .background(TuneTap.colors.surface),
-    ) { content() }
+fun Card(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(TuneTap.colors.surface), content = content)
 }
 
 @Composable
@@ -209,7 +307,7 @@ private fun ChoiceRow(title: String, note: String, selected: Boolean, enabled: B
 }
 
 @Composable
-private fun ToggleRow(title: String, note: String, checked: Boolean, onChange: (Boolean) -> Unit, enabled: Boolean = true) {
+fun ToggleRow(title: String, note: String, checked: Boolean, onChange: (Boolean) -> Unit, enabled: Boolean = true) {
     val c = TuneTap.colors
     Row(
         Modifier
@@ -245,15 +343,72 @@ private fun ToggleRow(title: String, note: String, checked: Boolean, onChange: (
     }
 }
 
+/** A row that leads somewhere; [accent] marks it done with the signal colour. */
 @Composable
-private fun TargetRow(target: OpenTarget, selected: Boolean, onSelect: () -> Unit) {
+private fun LinkRow(title: String, note: String, accent: Boolean, onClick: () -> Unit) {
+    val c = TuneTap.colors
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(c.surface).clickable(onClick = onClick).padding(18.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (accent) {
+            Box(Modifier.size(10.dp).clip(CircleShape).background(c.signalInk))
+            Spacer(Modifier.width(14.dp))
+        }
+        Column(Modifier.weight(1f)) {
+            Text(title, style = TuneTap.type.bodyStrong, color = c.text)
+            Spacer(Modifier.height(4.dp))
+            Text(note, style = TuneTap.type.small, color = c.textMuted)
+        }
+        Spacer(Modifier.width(12.dp))
+        Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, tint = c.textMuted)
+    }
+}
+
+@Composable
+private fun InfoRow(title: String, value: String, onClick: (() -> Unit)? = null) {
+    val c = TuneTap.colors
+    Row(
+        Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(horizontal = 18.dp, vertical = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(title, style = TuneTap.type.bodyStrong, color = c.text, modifier = Modifier.weight(1f))
+        Text(value, style = TuneTap.type.small, color = if (onClick != null) c.signalInk else c.textMuted)
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun <T> Pills(options: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit) {
+    val c = TuneTap.colors
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        options.forEach { o ->
+            val on = o == selected
+            val bg by animateColorAsState(if (on) c.signal else c.surface, label = "pill")
+            Text(
+                label(o),
+                style = TuneTap.type.bodyStrong,
+                color = if (on) c.onSignal else c.text,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(bg)
+                    .selectable(selected = on, role = Role.RadioButton) { onSelect(o) }
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun TargetRow(target: OpenTarget, selected: Boolean, onSelect: () -> Unit, onRemove: (() -> Unit)?) {
     val c = TuneTap.colors
     val enabled = target.available
     Row(
         Modifier
             .fillMaxWidth()
             .selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onSelect)
-            .padding(horizontal = 18.dp, vertical = 14.dp),
+            .padding(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(36.dp)) { AppIcon(target, 36.dp) }
@@ -261,6 +416,12 @@ private fun TargetRow(target: OpenTarget, selected: Boolean, onSelect: () -> Uni
         Column(Modifier.weight(1f)) {
             Text(target.label, style = TuneTap.type.bodyStrong, color = if (enabled) c.text else c.textMuted)
             Text(target.howItOpens(), style = TuneTap.type.small, color = c.textMuted)
+        }
+        if (onRemove != null) {
+            IconButton(onClick = onRemove, modifier = Modifier.size(36.dp)) {
+                Icon(Icons.Rounded.Close, contentDescription = "Unlink ${target.label}", tint = c.textMuted, modifier = Modifier.size(18.dp))
+            }
+            Spacer(Modifier.width(6.dp))
         }
         Radio(selected, enabled)
     }
