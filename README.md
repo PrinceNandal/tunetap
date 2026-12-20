@@ -68,6 +68,20 @@ Phone audio uses Android's playback capture API. Every time, Android shows its "
 - Playback capture records the sound before it's sent to an output, so it works with the speaker, wired earphones or Bluetooth.
 - Apps can block capture. When they do, the recording comes back silent. **Auto** then switches to the mic and tells you it did. **Phone audio** on its own reports "Nothing came through" instead.
 
+### Skipping the prompt on your own phone
+
+If you'd rather not confirm the prompt every time, you can pre-approve TuneTap from a computer with adb:
+
+```sh
+adb shell appops set org.tunetap PROJECT_MEDIA allow
+```
+
+The listen then starts straight away. Tested on a Pixel with Android 17. The setting survives updates and reboots, and is cleared when you uninstall. To bring the prompt back:
+
+```sh
+adb shell appops reset org.tunetap
+```
+
 ## Privacy
 
 - Audio is recorded into memory and written to a temporary file only while it is being uploaded. The file is deleted as soon as the provider answers, or the next time you listen if the app crashed in between.
