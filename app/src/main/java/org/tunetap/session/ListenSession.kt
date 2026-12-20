@@ -4,12 +4,16 @@ import android.media.projection.MediaProjection
 import android.util.Log
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.tunetap.audio.AudioClip
+import org.tunetap.audio.LiveRecording
 import org.tunetap.audio.CaptureUnavailableException
 import org.tunetap.audio.MicSource
 import org.tunetap.audio.MicUnavailableException
@@ -92,16 +96,20 @@ class ListenSession @Inject constructor(
         var source = if (mode.needsProjection) ListenMode.PHONE_AUDIO else mode
         var fellBack = false
 
-        var clip = if (source == ListenMode.PHONE_AUDIO) {
+        var take = if (source == ListenMode.PHONE_AUDIO) {
             if (projection == null) return fail(RecognitionError.ProjectionDenied, mode)
             try {
-                record(mode, source, fellBack) { total, onLevel -> PlaybackCaptureSource(projection).record(total, onLevel) }
+                record(mode, source, fellBack) { total, live, onLevel ->
+                    PlaybackCaptureSource(projection).record(total, live, onLevel)
+                }
             } catch (e: CaptureUnavailableException) {
                 null
             }
         } else {
             null
         }
+        take?.early?.let { return found(it, mode, source, fellBack) }
+        var clip = take?.clip
 
         if (source == ListenMode.PHONE_AUDIO) Log.i(TAG, "phone audio: ${clip?.loudnessDb() ?: "capture failed"} dBFS")
         val phoneSilent = source == ListenMode.PHONE_AUDIO && (clip == null || clip.loudnessDb() < Signal.SILENCE_DB)
@@ -114,13 +122,15 @@ class ListenSession @Inject constructor(
         }
 
         if (clip == null) {
-            clip = try {
-                record(mode, source, fellBack) { total, onLevel -> mic.record(total, onLevel) }
+            take = try {
+                record(mode, source, fellBack) { total, live, onLevel -> mic.record(total, live, onLevel) }
             } catch (e: MicUnavailableException) {
                 return fail(RecognitionError.MicUnavailable, mode)
             } catch (e: SecurityException) {
                 return fail(RecognitionError.MicPermissionDenied, mode)
             }
+            take.early?.let { return found(it, mode, source, fellBack) }
+            clip = take.clip
             Log.i(TAG, "mic${if (fellBack) " (fallback)" else ""}: ${clip.loudnessDb()} dBFS")
             if (clip.loudnessDb() < Signal.SILENCE_DB) return fail(RecognitionError.TooQuiet, mode)
         }
@@ -132,20 +142,67 @@ class ListenSession @Inject constructor(
         }
     }
 
+    /** A finished recording, plus the song if an early try already found it. */
+    private class Take(val clip: AudioClip, val early: Song?)
+
     private suspend fun record(
         mode: ListenMode,
         source: ListenMode,
         fellBack: Boolean,
-        recorder: suspend (Long, (Float) -> Unit) -> AudioClip,
-    ): AudioClip {
+        recorder: suspend (Long, LiveRecording, (Float) -> Unit) -> AudioClip,
+    ): Take = coroutineScope {
         val total = durationFor(source)
+        val live = LiveRecording()
         var elapsed = 0L
+        var early: Song? = null
         _state.value = ListenState.Listening(mode, source, 0, total, fellBack)
-        return recorder(total) { level ->
+        val tries = launch {
+            early = tryEarly(live, source)
+            if (early != null) live.stop()
+        }
+        val clip = recorder(total, live) { level ->
             elapsed += 50
             _levels.update { it.drop(1) + level }
             _state.value = ListenState.Listening(mode, source, elapsed.coerceAtMost(total), total, fellBack)
         }
+        // Recording ran to the end without a hit: the full clip gets the final, fallback-enabled try.
+        if (early == null) tries.cancelAndJoin()
+        Take(clip, early)
+    }
+
+    /**
+     * While recording, sends what's there so far every couple of seconds and
+     * returns the first match. Also ends phone capture early when it's digital
+     * silence, so Auto can switch to the mic without waiting out the clock.
+     */
+    private suspend fun tryEarly(live: LiveRecording, source: ListenMode): Song? {
+        val shazamFirst = recognition.canTryEarly(source)
+        delay(FIRST_TRY_MS)
+        while (true) {
+            val clip = live.snapshot() ?: return null
+            val db = clip.loudnessDb()
+            if (source == ListenMode.PHONE_AUDIO && db < Signal.DIGITAL_SILENCE_DB) {
+                Log.i(TAG, "phone audio silent at ${clip.durationMs} ms; ending capture early")
+                live.stop()
+                return null
+            }
+            if (!shazamFirst) return null
+            if (db >= Signal.SILENCE_DB) {
+                when (val r = recognition.recognizeEarly(clip, source)) {
+                    is RecognitionResult.Match -> {
+                        Log.i(TAG, "matched early, at ${clip.durationMs} ms")
+                        return r.song
+                    }
+                    // Offline or rate-limited: leave it to the final try and its fallbacks.
+                    is RecognitionResult.Failure -> if (r.error != RecognitionError.NothingFound) return null
+                }
+            }
+            delay(RETRY_MS)
+        }
+    }
+
+    private fun found(song: Song, mode: ListenMode, source: ListenMode, fellBack: Boolean) {
+        _state.value = ListenState.Found(song, mode, source, fellBack)
     }
 
     private fun fail(error: RecognitionError, mode: ListenMode) {
@@ -174,6 +231,11 @@ class ListenSession @Inject constructor(
 
     companion object {
         const val METER_BARS = 40
+
+        /** First early try once there's this much audio; Shazam often needs no more. */
+        private const val FIRST_TRY_MS = 3_000L
+        /** Pause between early tries, on top of the request's own time. */
+        private const val RETRY_MS = 1_500L
         private const val TAG = "TuneTap"
 
         fun durationFor(source: ListenMode): Long = when (source) {

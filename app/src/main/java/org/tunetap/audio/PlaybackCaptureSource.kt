@@ -11,6 +11,7 @@ import android.os.Looper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicInteger
 
 class CaptureUnavailableException(cause: Throwable? = null) :
     Exception("Playback capture could not start", cause)
@@ -31,7 +32,7 @@ class PlaybackCaptureSource(private val projection: MediaProjection) {
     @Volatile private var stoppedBySystem = false
 
     @SuppressLint("MissingPermission") // RECORD_AUDIO is checked before a listen starts.
-    suspend fun record(durationMs: Long, onLevel: (Float) -> Unit): AudioClip = withContext(Dispatchers.IO) {
+    suspend fun record(durationMs: Long, live: LiveRecording, onLevel: (Float) -> Unit): AudioClip = withContext(Dispatchers.IO) {
         // Must be registered before capturing on Android 14+. Fires if the user
         // ends sharing from the status-bar chip; we then return what we have.
         val callback = object : MediaProjection.Callback() {
@@ -50,17 +51,21 @@ class PlaybackCaptureSource(private val projection: MediaProjection) {
         val chunkFrames = SOURCE_RATE / 20
         val totalFrames = (SOURCE_RATE * durationMs / 1000).toInt()
         val raw = ShortArray(totalFrames * CHANNELS)
+        val written = AtomicInteger(0)
         var filled = 0
+        live.snapshotter = { AudioClip(Signal.toMono(raw, written.get(), CHANNELS, SOURCE_RATE, MicSource.RATE), MicSource.RATE) }
         try {
             record.startRecording()
-            while (filled < raw.size && !stoppedBySystem) {
+            while (filled < raw.size && !stoppedBySystem && !live.stopRequested) {
                 ensureActive()
                 val n = record.read(raw, filled, minOf(chunkFrames * CHANNELS, raw.size - filled))
                 if (n < 0) throw CaptureUnavailableException()
                 onLevel(Signal.meterLevel(Signal.dbfs(raw, filled, filled + n)))
                 filled += n
+                written.set(filled)
             }
         } finally {
+            live.snapshotter = null
             runCatching { record.stop() }
             record.release()
             projection.unregisterCallback(callback)

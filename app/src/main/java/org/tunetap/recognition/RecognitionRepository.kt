@@ -6,6 +6,7 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import org.tunetap.audio.AudioClip
 import org.tunetap.audio.WavEncoder
@@ -46,12 +47,26 @@ class RecognitionRepository @Inject constructor(
     fun order(chosen: Provider): List<SongRecognizer> =
         (listOf(chosen) + Provider.entries.filter { it != chosen }).map(::recognizer).filter { it.isConfigured }
 
+    /**
+     * Whether a listen should try mid-recording. Only when Shazam goes first:
+     * it has no quota, whereas each early try on AudD or ACRCloud spends a lookup.
+     */
+    suspend fun canTryEarly(mode: ListenMode): Boolean =
+        mode != ListenMode.HUM && order(settings.current().provider).firstOrNull() === shazam
+
+    /** A try on a partial clip: Shazam only, no fallback, so a miss costs nothing. */
+    suspend fun recognizeEarly(clip: AudioClip, mode: ListenMode): RecognitionResult =
+        identify(clip, mode, listOf(shazam))
+
     suspend fun recognize(clip: AudioClip, mode: ListenMode): RecognitionResult {
         val chosen = settings.current().provider
         val candidates = if (mode == ListenMode.HUM && acr.isConfigured) listOf(acr) else order(chosen)
         if (candidates.isEmpty()) return RecognitionResult.Failure(RecognitionError.NotConfigured(chosen))
-        if (!isOnline()) return RecognitionResult.Failure(RecognitionError.NoInternet)
+        return identify(clip, mode, candidates)
+    }
 
+    private suspend fun identify(clip: AudioClip, mode: ListenMode, candidates: List<SongRecognizer>): RecognitionResult {
+        if (!isOnline()) return RecognitionResult.Failure(RecognitionError.NoInternet)
         val file = withContext(Dispatchers.IO) {
             WavEncoder.write(clip, File.createTempFile(TEMP_PREFIX, ".wav", context.cacheDir))
         }
@@ -68,7 +83,7 @@ class RecognitionRepository @Inject constructor(
             }
             if (last is RecognitionResult.Failure && last.error.isProviderFault) first!! else last!!
         } finally {
-            withContext(Dispatchers.IO) { file.delete() }
+            withContext(NonCancellable + Dispatchers.IO) { file.delete() }
         }
         if (result is RecognitionResult.Match && result.song.artworkUrl == null) {
             val art = artwork.find(result.song)

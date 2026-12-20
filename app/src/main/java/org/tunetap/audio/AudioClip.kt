@@ -12,7 +12,26 @@ class AudioClip(val samples: ShortArray, val sampleRate: Int) {
     fun loudnessDb(): Float = Signal.dbfs(samples, 0, samples.size)
 }
 
+/**
+ * Shared with a recording in progress: lets the listen peek at what has been
+ * recorded so far (to try recognising early) and end it once a song is found.
+ */
+class LiveRecording {
+    @Volatile var stopRequested = false
+        private set
+
+    @Volatile internal var snapshotter: (() -> AudioClip)? = null
+
+    /** What's been recorded so far, as 16 kHz mono; null before recording starts. */
+    fun snapshot(): AudioClip? = snapshotter?.invoke()
+
+    fun stop() { stopRequested = true }
+}
+
 object Signal {
+    /** Below this is digital silence: capture blocked, or nothing playing at all. */
+    const val DIGITAL_SILENCE_DB = -80f
+
     /** Below this the clip carries nothing a recogniser can use. */
     const val SILENCE_DB = -55f
 
