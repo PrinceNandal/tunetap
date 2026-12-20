@@ -29,6 +29,40 @@
             </intent-filter>
         </activity>
 
+        <!-- Invisible: asks for the mic / screen-share consent, starts the service, finishes. -->
+        <activity
+            android:name=".service.ListenActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="false"
+            android:taskAffinity=""
+            android:launchMode="singleTask"
+            android:theme="@style/Theme.TuneTap.Invisible" />
+
+        <!-- The result sheet over other apps, opened from the result notification. -->
+        <activity
+            android:name=".ui.result.ResultActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity="org.tunetap.result"
+            android:theme="@style/Theme.TuneTap.Invisible" />
+
+        <service
+            android:name=".service.RecognitionTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_stat_listen"
+            android:label="@string/tile_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <!-- Redrawn on demand (requestListeningState) so the countdown shows. -->
+            <meta-data android:name="android.service.quicksettings.ACTIVE_TILE" android:value="true" />
+            <meta-data android:name="android.service.quicksettings.TOGGLEABLE_TILE" android:value="true" />
+        </service>
+
+        <receiver android:name=".service.CopyReceiver" android:exported="false" />
+
         <!-- One listen at a time: playback capture (mediaProjection) and/or mic. -->
         <service
             android:name=".service.RecognitionService"

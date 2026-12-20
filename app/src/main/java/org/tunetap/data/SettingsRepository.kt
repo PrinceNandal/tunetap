@@ -3,6 +3,7 @@ package org.tunetap.data
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -19,7 +20,9 @@ private val Context.dataStore: DataStore<Preferences> by preferencesDataStore("s
 
 data class Settings(
     val provider: Provider = Provider.ACRCLOUD,
+    /** The tile uses whatever mode was last picked in the app. */
     val lastMode: ListenMode = ListenMode.AUTO,
+    val tileAdded: Boolean = false,
 )
 
 @Singleton
@@ -30,6 +33,7 @@ class SettingsRepository @Inject constructor(@ApplicationContext context: Contex
         Settings(
             provider = p[PROVIDER].toEnum(Provider.ACRCLOUD),
             lastMode = p[LAST_MODE].toEnum(ListenMode.AUTO),
+            tileAdded = p[TILE_ADDED] ?: false,
         )
     }
 
@@ -37,10 +41,12 @@ class SettingsRepository @Inject constructor(@ApplicationContext context: Contex
 
     suspend fun setProvider(provider: Provider) = store.edit { it[PROVIDER] = provider.name }
     suspend fun setLastMode(mode: ListenMode) = store.edit { it[LAST_MODE] = mode.name }
+    suspend fun setTileAdded(added: Boolean) = store.edit { it[TILE_ADDED] = added }
 
     private companion object {
         val PROVIDER = stringPreferencesKey("provider")
         val LAST_MODE = stringPreferencesKey("last_mode")
+        val TILE_ADDED = booleanPreferencesKey("tile_added")
     }
 }
 

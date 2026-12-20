@@ -39,13 +39,18 @@ class HomeViewModel @Inject constructor(
         else Provider.entries.map(recognition::recognizer).firstOrNull { it.isConfigured }?.provider
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
+    val tileAdded: StateFlow<Boolean> = settings.settings.map { it.tileAdded }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, true)
+
     private val _sheetOpen = MutableStateFlow(false)
     val sheetOpen: StateFlow<Boolean> = _sheetOpen.asStateFlow()
 
     init {
         // Every new match opens the result sheet once.
         viewModelScope.launch {
-            var last: Any? = null
+            // Seed with the current state: a match seen earlier (e.g. via the notification)
+            // shouldn't pop up again just because the app was opened.
+            var last: Any? = session.state.value
             session.state.collect { s ->
                 if (s is ListenState.Found && s !== last) _sheetOpen.value = true
                 last = s
@@ -63,6 +68,7 @@ class HomeViewModel @Inject constructor(
 
     fun cancel() = session.cancel()
     fun report(error: RecognitionError) = session.report(error, mode.value)
+    fun markTileAdded() { viewModelScope.launch { settings.setTileAdded(true) } }
     fun openSheet() { _sheetOpen.value = true }
     fun closeSheet() { _sheetOpen.value = false }
 }

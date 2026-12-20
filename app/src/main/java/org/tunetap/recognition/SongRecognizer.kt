@@ -1,5 +1,6 @@
 package org.tunetap.recognition
 
+import kotlinx.serialization.Serializable
 import java.io.File
 
 /**
@@ -15,6 +16,7 @@ enum class ListenMode {
 
 enum class Provider(val label: String) { ACRCLOUD("ACRCloud"), AUDD("AudD") }
 
+@Serializable
 data class Song(
     val title: String,
     val artist: String,

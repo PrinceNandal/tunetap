@@ -1,0 +1,106 @@
+package org.tunetap.service
+
+import android.Manifest
+import android.app.Activity
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.lifecycleScope
+import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.launch
+import org.tunetap.data.SettingsRepository
+import org.tunetap.recognition.ListenMode
+import org.tunetap.recognition.RecognitionError
+import org.tunetap.session.ListenSession
+import org.tunetap.ui.MainActivity
+import javax.inject.Inject
+
+/**
+ * Invisible hand-off between the tile and [RecognitionService]: a visible
+ * activity is what Android requires to start mic or playback capture, ask for
+ * the mic permission, and show the screen-share consent. It draws nothing and
+ * finishes as soon as the service is running.
+ */
+@AndroidEntryPoint
+class ListenActivity : ComponentActivity() {
+
+    @Inject lateinit var settings: SettingsRepository
+    @Inject lateinit var session: ListenSession
+
+    private var mode: ListenMode = ListenMode.AUTO
+
+    private val permissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
+        if (grants[Manifest.permission.RECORD_AUDIO] == true) {
+            begin()
+        } else {
+            // The app explains this better than a toast could, and offers the fix.
+            session.report(RecognitionError.MicPermissionDenied, mode)
+            startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            finish()
+        }
+    }
+
+    private val consent = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        // Cancelling the prompt is a deliberate "no"; just get out of the way.
+        if (result.resultCode == Activity.RESULT_OK && result.data != null) {
+            RecognitionService.start(this, mode, result.resultCode, result.data)
+        }
+        finish()
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        if (savedInstanceState != null) {
+            // Recreated while a dialog was up; the pending result comes back to the launchers above.
+            mode = ListenMode.valueOf(savedInstanceState.getString(KEY_MODE, ListenMode.AUTO.name))
+            return
+        }
+        if (session.isBusy) {
+            finish()
+            return
+        }
+        lifecycleScope.launch {
+            mode = settings.current().lastMode
+            if (has(Manifest.permission.RECORD_AUDIO)) {
+                begin()
+            } else {
+                val ask = buildList {
+                    add(Manifest.permission.RECORD_AUDIO)
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) add(Manifest.permission.POST_NOTIFICATIONS)
+                }
+                permissions.launch(ask.toTypedArray())
+            }
+        }
+    }
+
+    private fun begin() {
+        if (mode.needsProjection) {
+            consent.launch(RecognitionService.consentIntent(this))
+        } else {
+            RecognitionService.start(this, mode)
+            finish()
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(KEY_MODE, mode.name)
+    }
+
+    override fun finish() {
+        super.finish()
+        @Suppress("DEPRECATION")
+        overridePendingTransition(0, 0)
+    }
+
+    private fun has(permission: String) =
+        ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
+
+    private companion object {
+        const val KEY_MODE = "mode"
+    }
+}

@@ -8,7 +8,7 @@ Find out what song is playing on your Android phone. TuneTap can listen in three
 
 It starts from a Quick Settings tile and opens the result straight in your music app. [BitChord](https://github.com/kushagrasinghx/BitChord) is the default.
 
-> **Status:** stages 1–2 of 7 are built: mic, humming and phone-audio recognition in the app, with Auto falling back to the mic. Progress is tracked in the [project board and issues](../../issues).
+> **Status:** stages 1–3 of 7 are built: mic, humming and phone-audio recognition, Auto fallback to the mic, and the Quick Settings tile. Progress is tracked in the [project board and issues](../../issues).
 
 ## Setup
 
@@ -44,6 +44,15 @@ The keys go into `BuildConfig` when you build. They are never written into the s
 Sign up at [dashboard.audd.io](https://dashboard.audd.io) and copy your API token into `AUDD_API_TOKEN`. The first 300 requests are free. AudD doesn't document support for humming.
 
 If only one provider has keys, TuneTap uses that one.
+
+## Quick Settings tile
+
+Tap **+ Add tile** in the app (Android 13+), or edit Quick Settings and drag **TuneTap** in.
+
+- One tap starts a listen in the mode you last picked in the app. Tap again to stop.
+- While it listens, the tile shows a live countdown.
+- When the match is ready, it arrives as a notification. Tap the notification to open the result sheet over whatever app you're in.
+- Phone audio still needs one extra tap, on Android's screen-share prompt, every time. Android has no way to skip it.
 
 ## Phone audio
 

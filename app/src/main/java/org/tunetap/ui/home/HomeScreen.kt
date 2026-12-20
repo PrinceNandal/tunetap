@@ -2,6 +2,11 @@ package org.tunetap.ui.home
 
 import android.Manifest
 import android.app.Activity
+import android.app.StatusBarManager
+import android.content.ComponentName
+import android.graphics.drawable.Icon
+import org.tunetap.R
+import org.tunetap.service.RecognitionTileService
 import android.content.Context
 import android.content.Intent
 import android.os.Build
@@ -76,6 +81,7 @@ fun HomeRoute(vm: HomeViewModel = hiltViewModel()) {
     val mode by vm.mode.collectAsStateWithLifecycle()
     val provider by vm.provider.collectAsStateWithLifecycle()
     val sheetOpen by vm.sheetOpen.collectAsStateWithLifecycle()
+    val tileAdded by vm.tileAdded.collectAsStateWithLifecycle()
 
     var askedForMic by rememberSaveable { mutableStateOf(false) }
     val activity = context as? Activity
@@ -118,6 +124,8 @@ fun HomeRoute(vm: HomeViewModel = hiltViewModel()) {
         levels = levels,
         mode = mode,
         provider = provider,
+        showAddTile = !tileAdded && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU,
+        onAddTile = { requestAddTile(context, vm::markTileAdded) },
         micPermanentlyDenied = micPermanentlyDenied,
         onMode = vm::setMode,
         onListen = ::listen,
@@ -140,6 +148,21 @@ fun HomeRoute(vm: HomeViewModel = hiltViewModel()) {
     }
 }
 
+/** Android 13+: the system's own "Add tile to Quick Settings?" prompt. */
+private fun requestAddTile(context: Context, onAdded: () -> Unit) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+    context.getSystemService(StatusBarManager::class.java).requestAddTileService(
+        ComponentName(context, RecognitionTileService::class.java),
+        context.getString(R.string.tile_label),
+        Icon.createWithResource(context, R.drawable.ic_stat_listen),
+        context.mainExecutor,
+    ) { result ->
+        if (result == StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED ||
+            result == StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED
+        ) onAdded()
+    }
+}
+
 private fun Context.has(permission: String) =
     ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
 
@@ -149,6 +172,8 @@ fun HomeScreen(
     levels: List<Float>,
     mode: ListenMode,
     provider: Provider?,
+    showAddTile: Boolean,
+    onAddTile: () -> Unit,
     micPermanentlyDenied: Boolean,
     onMode: (ListenMode) -> Unit,
     onListen: () -> Unit,
@@ -175,7 +200,7 @@ fun HomeScreen(
             .windowInsetsPadding(WindowInsets.safeDrawing)
             .padding(horizontal = 24.dp),
     ) {
-        TopBar(provider)
+        TopBar(provider, showAddTile, onAddTile)
         Spacer(Modifier.weight(1f))
 
         Headline(state, mode, provider, micPermanentlyDenied, onAction, onOpenResult)
@@ -208,13 +233,26 @@ fun HomeScreen(
 }
 
 @Composable
-private fun TopBar(provider: Provider?) {
+private fun TopBar(provider: Provider?, showAddTile: Boolean, onAddTile: () -> Unit) {
     val c = TuneTap.colors
     Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(10.dp).clip(RoundedCornerShape(3.dp)).background(c.signalInk))
         Spacer(Modifier.width(10.dp))
         Text("TuneTap", style = TuneTap.type.bodyStrong, color = c.text)
         Spacer(Modifier.weight(1f))
+        if (showAddTile) {
+            Text(
+                "+ Add tile",
+                style = TuneTap.type.small,
+                color = c.onSignal,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(c.signal)
+                    .clickable(onClick = onAddTile)
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+            )
+            Spacer(Modifier.width(14.dp))
+        }
         Text(
             provider?.label?.uppercase() ?: "NO KEY",
             style = TuneTap.type.eyebrow,
