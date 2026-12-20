@@ -58,6 +58,9 @@ interface HistoryDao {
     @Query("SELECT * FROM history ORDER BY matchedAt DESC LIMIT 1")
     suspend fun latest(): HistoryEntry?
 
+    @Query("SELECT * FROM history ORDER BY matchedAt DESC LIMIT 1")
+    fun latestFlow(): Flow<HistoryEntry?>
+
     @Query("SELECT COUNT(*) FROM history")
     fun count(): Flow<Int>
 

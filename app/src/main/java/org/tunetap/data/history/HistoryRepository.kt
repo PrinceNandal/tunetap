@@ -10,6 +10,7 @@ import javax.inject.Singleton
 class HistoryRepository @Inject constructor(private val dao: HistoryDao) {
     val entries: Flow<List<HistoryEntry>> = dao.all()
     val count: Flow<Int> = dao.count()
+    val latest: Flow<HistoryEntry?> = dao.latestFlow()
 
     /**
      * Saves a match. Hearing the same song again within [REPEAT_WINDOW_MS]

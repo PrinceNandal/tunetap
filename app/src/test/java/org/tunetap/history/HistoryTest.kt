@@ -36,6 +36,7 @@ class HistoryTest {
         private var nextId = 1L
         override fun all(): Flow<List<HistoryEntry>> = rows.map { r -> r.sortedByDescending { it.matchedAt } }
         override suspend fun latest() = rows.value.maxByOrNull { it.matchedAt }
+        override fun latestFlow(): Flow<HistoryEntry?> = rows.map { r -> r.maxByOrNull { it.matchedAt } }
         override fun count(): Flow<Int> = rows.map { it.size }
         override suspend fun insert(entry: HistoryEntry): Long {
             val id = if (entry.id == 0L) nextId++ else entry.id

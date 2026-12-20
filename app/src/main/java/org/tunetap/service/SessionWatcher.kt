@@ -18,6 +18,7 @@ import org.tunetap.recognition.RecognitionError
 import org.tunetap.session.ListenSession
 import org.tunetap.session.ListenState
 import org.tunetap.ui.home.copyFor
+import org.tunetap.widget.TuneTapWidget
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -40,6 +41,7 @@ class SessionWatcher @Inject constructor(
                 .distinctUntilChangedBy { it::class }
                 .collect { state ->
                     refreshTile()
+                    TuneTapWidget.refresh(context)
                     when (state) {
                         is ListenState.Listening -> results.clear()
                         is ListenState.Found -> {

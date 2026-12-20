@@ -101,6 +101,18 @@
             android:name=".service.RecognitionService"
             android:exported="false"
             android:foregroundServiceType="mediaProjection|microphone" />
+        <receiver
+            android:name=".widget.TuneTapWidgetReceiver"
+            android:exported="true"
+            android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/tunetap_widget" />
+        </receiver>
+
         <!-- Lets Shizuku hand TuneTap its binder; only used for the one-time "skip the prompt" setup. -->
         <provider
             android:name="rikka.shizuku.ShizukuProvider"

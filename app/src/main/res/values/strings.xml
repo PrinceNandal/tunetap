@@ -1,4 +1,5 @@
 <resources>
     <string name="app_name">TuneTap</string>
     <string name="tile_label">TuneTap</string>
+    <string name="widget_description">Your last song, and Listen in one tap</string>
 </resources>

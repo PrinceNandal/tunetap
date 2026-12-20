@@ -2,6 +2,7 @@ package org.tunetap.service
 
 import android.Manifest
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
@@ -135,7 +136,11 @@ class ListenActivity : ComponentActivity() {
     private fun has(permission: String) =
         ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
 
-    private companion object {
-        const val KEY_MODE = "mode"
+    companion object {
+        private const val KEY_MODE = "mode"
+
+        /** Starts a listen the way the tile does, from anywhere that may start activities. */
+        fun intent(context: Context): Intent =
+            Intent(context, ListenActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
 }
