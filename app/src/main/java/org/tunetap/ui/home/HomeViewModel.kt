@@ -13,6 +13,7 @@ import kotlinx.coroutines.launch
 import org.tunetap.data.SettingsRepository
 import org.tunetap.recognition.ListenMode
 import org.tunetap.recognition.Provider
+import org.tunetap.recognition.RecognitionError
 import org.tunetap.recognition.RecognitionRepository
 import org.tunetap.session.ListenSession
 import org.tunetap.session.ListenState
@@ -29,7 +30,7 @@ class HomeViewModel @Inject constructor(
     val levels: StateFlow<List<Float>> = session.levels
 
     val mode: StateFlow<ListenMode> = settings.settings.map { it.lastMode }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, ListenMode.AROUND_ME)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, ListenMode.AUTO)
 
     /** The provider a listen would actually use, or null when no keys are set. */
     val provider: StateFlow<Provider?> = settings.settings.map { s ->
@@ -58,9 +59,10 @@ class HomeViewModel @Inject constructor(
         viewModelScope.launch { settings.setLastMode(mode) }
     }
 
-    fun listen() = session.start(mode.value)
+    val isBusy: Boolean get() = session.isBusy
+
     fun cancel() = session.cancel()
-    fun permissionDenied() = session.reportPermissionDenied(mode.value)
+    fun report(error: RecognitionError) = session.report(error, mode.value)
     fun openSheet() { _sheetOpen.value = true }
     fun closeSheet() { _sheetOpen.value = false }
 }

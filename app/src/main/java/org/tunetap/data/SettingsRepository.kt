@@ -19,7 +19,7 @@ private val Context.dataStore: DataStore<Preferences> by preferencesDataStore("s
 
 data class Settings(
     val provider: Provider = Provider.ACRCLOUD,
-    val lastMode: ListenMode = ListenMode.AROUND_ME,
+    val lastMode: ListenMode = ListenMode.AUTO,
 )
 
 @Singleton
@@ -29,7 +29,7 @@ class SettingsRepository @Inject constructor(@ApplicationContext context: Contex
     val settings: Flow<Settings> = store.data.map { p ->
         Settings(
             provider = p[PROVIDER].toEnum(Provider.ACRCLOUD),
-            lastMode = p[LAST_MODE].toEnum(ListenMode.AROUND_ME),
+            lastMode = p[LAST_MODE].toEnum(ListenMode.AUTO),
         )
     }
 

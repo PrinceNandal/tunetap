@@ -52,7 +52,7 @@ import org.tunetap.ui.theme.TuneTap
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ResultSheet(song: Song, mode: ListenMode, onDismiss: () -> Unit) {
+fun ResultSheet(song: Song, heardVia: ListenMode, fellBack: Boolean, onDismiss: () -> Unit) {
     val c = TuneTap.colors
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -67,12 +67,12 @@ fun ResultSheet(song: Song, mode: ListenMode, onDismiss: () -> Unit) {
             )
         },
     ) {
-        ResultContent(song, mode)
+        ResultContent(song, heardVia, fellBack)
     }
 }
 
 @Composable
-private fun ResultContent(song: Song, mode: ListenMode) {
+private fun ResultContent(song: Song, heardVia: ListenMode, fellBack: Boolean) {
     val c = TuneTap.colors
     val t = TuneTap.type
     val context = LocalContext.current
@@ -114,7 +114,10 @@ private fun ResultContent(song: Song, mode: ListenMode) {
             SheetAction("Share", Icons.Rounded.IosShare, Modifier.weight(1f)) { share(context, song) }
         }
         Spacer(Modifier.height(16.dp))
-        Text("Heard with ${mode.label()}", style = t.small, color = c.textMuted)
+        Text(
+            if (fellBack) "Heard with the mic · phone audio was silent" else "Heard with ${heardVia.label()}",
+            style = t.small, color = c.textMuted,
+        )
     }
 }
 

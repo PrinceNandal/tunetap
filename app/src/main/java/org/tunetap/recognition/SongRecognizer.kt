@@ -2,8 +2,16 @@ package org.tunetap.recognition
 
 import java.io.File
 
-/** Where the audio came from. Stored with each result, so keep the names stable. */
-enum class ListenMode { PHONE_AUDIO, AROUND_ME, HUM }
+/**
+ * How to listen. [AUTO] tries phone audio and falls back to the mic when it
+ * comes back silent; the other three are what was actually heard, which is
+ * what gets stored with a result. Stored by name, so keep the names stable.
+ */
+enum class ListenMode {
+    AUTO, PHONE_AUDIO, AROUND_ME, HUM;
+
+    val needsProjection: Boolean get() = this == AUTO || this == PHONE_AUDIO
+}
 
 enum class Provider(val label: String) { ACRCLOUD("ACRCloud"), AUDD("AudD") }
 
@@ -33,6 +41,8 @@ sealed interface RecognitionError {
     /** Phone-audio capture came back silent because the playing app forbids capture. */
     data object CaptureBlocked : RecognitionError
     data object MicPermissionDenied : RecognitionError
+    /** The Android "start recording or casting" dialog was cancelled. */
+    data object ProjectionDenied : RecognitionError
     data object MicUnavailable : RecognitionError
     data class NotConfigured(val provider: Provider) : RecognitionError
     data class InvalidKeys(val provider: Provider) : RecognitionError

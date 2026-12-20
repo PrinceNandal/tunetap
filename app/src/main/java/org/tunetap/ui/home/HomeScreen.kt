@@ -2,7 +2,9 @@ package org.tunetap.ui.home
 
 import android.Manifest
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.Settings
@@ -58,13 +60,13 @@ import org.tunetap.recognition.ListenMode
 import org.tunetap.recognition.Provider
 import org.tunetap.recognition.RecognitionError
 import org.tunetap.recognition.Song
+import org.tunetap.service.RecognitionService
 import org.tunetap.session.ListenState
 import org.tunetap.ui.result.Artwork
 import org.tunetap.ui.result.ResultSheet
 import org.tunetap.ui.theme.TuneTap
 
-/** Modes shown on the home screen. Phone audio joins in stage 2. */
-private val HomeModes = listOf(ListenMode.AROUND_ME, ListenMode.HUM)
+private val HomeModes = listOf(ListenMode.AUTO, ListenMode.PHONE_AUDIO, ListenMode.AROUND_ME, ListenMode.HUM)
 
 @Composable
 fun HomeRoute(vm: HomeViewModel = hiltViewModel()) {
@@ -80,14 +82,35 @@ fun HomeRoute(vm: HomeViewModel = hiltViewModel()) {
     val micPermanentlyDenied = askedForMic &&
         activity?.shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO) == false
 
-    val micLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+    // Step 3: Android's screen-share consent, needed fresh for every phone-audio listen.
+    val consentLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == Activity.RESULT_OK && result.data != null) {
+            RecognitionService.start(context, mode, result.resultCode, result.data)
+        } else {
+            vm.report(RecognitionError.ProjectionDenied)
+        }
+    }
+    // Step 2: start the service directly, or via consent for phone audio.
+    fun begin() {
+        if (vm.isBusy) return
+        if (mode.needsProjection) consentLauncher.launch(RecognitionService.consentIntent(context))
+        else RecognitionService.start(context, mode)
+    }
+    // Step 1: the mic (playback capture needs it too) and, once, notifications.
+    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
         askedForMic = true
-        if (granted) vm.listen() else vm.permissionDenied()
+        if (grants[Manifest.permission.RECORD_AUDIO] == true) begin()
+        else vm.report(RecognitionError.MicPermissionDenied)
     }
     fun listen() {
-        val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
-            PackageManager.PERMISSION_GRANTED
-        if (granted) vm.listen() else micLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        val needed = buildList {
+            if (!context.has(Manifest.permission.RECORD_AUDIO)) add(Manifest.permission.RECORD_AUDIO)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !context.has(Manifest.permission.POST_NOTIFICATIONS)) {
+                add(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+        if (!context.has(Manifest.permission.RECORD_AUDIO)) permissionLauncher.launch(needed.toTypedArray())
+        else begin()
     }
 
     HomeScreen(
@@ -102,7 +125,7 @@ fun HomeRoute(vm: HomeViewModel = hiltViewModel()) {
         onAction = { action ->
             when (action) {
                 StateAction.TRY_AGAIN, StateAction.ALLOW_MIC -> listen()
-                StateAction.USE_AROUND_ME -> vm.setMode(ListenMode.AROUND_ME)
+                StateAction.USE_AUTO -> vm.setMode(ListenMode.AUTO)
                 StateAction.OPEN_APP_SETTINGS -> context.startActivity(
                     Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)),
                 )
@@ -113,9 +136,12 @@ fun HomeRoute(vm: HomeViewModel = hiltViewModel()) {
 
     val found = state as? ListenState.Found
     if (found != null && sheetOpen) {
-        ResultSheet(found.song, found.mode, onDismiss = vm::closeSheet)
+        ResultSheet(found.song, found.heardVia, found.fellBack, onDismiss = vm::closeSheet)
     }
 }
+
+private fun Context.has(permission: String) =
+    ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
 
 @Composable
 fun HomeScreen(
@@ -200,7 +226,7 @@ private fun TopBar(provider: Provider?) {
 /** Stable key per screen state, so the headline animates on meaning, not on every tick. */
 private fun ListenState.key(mode: ListenMode): String = when (this) {
     ListenState.Idle -> "idle-$mode"
-    is ListenState.Listening -> "listening"
+    is ListenState.Listening -> "listening-$source"
     is ListenState.Identifying -> "identifying"
     is ListenState.Found -> "found"
     is ListenState.Failed -> "failed-${error::class.simpleName}"

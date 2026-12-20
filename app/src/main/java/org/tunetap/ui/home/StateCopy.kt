@@ -5,7 +5,7 @@ import org.tunetap.recognition.Provider
 import org.tunetap.recognition.RecognitionError
 import org.tunetap.session.ListenState
 
-enum class StateAction { TRY_AGAIN, ALLOW_MIC, OPEN_APP_SETTINGS, USE_AROUND_ME }
+enum class StateAction { TRY_AGAIN, ALLOW_MIC, OPEN_APP_SETTINGS, USE_AUTO }
 
 /** What the headline area says for a given state. Words are UI too. */
 data class StateCopy(
@@ -17,6 +17,7 @@ data class StateCopy(
 )
 
 fun ListenMode.label(): String = when (this) {
+    ListenMode.AUTO -> "Auto"
     ListenMode.PHONE_AUDIO -> "Phone audio"
     ListenMode.AROUND_ME -> "Around me"
     ListenMode.HUM -> "Hum"
@@ -27,10 +28,12 @@ fun copyFor(state: ListenState, mode: ListenMode, provider: Provider?, micPerman
     return when (state) {
         ListenState.Idle -> idleCopy(mode)
         is ListenState.Listening -> StateCopy(
-            eyebrow = "LISTENING · ${state.mode.label().uppercase()}",
+            eyebrow = if (state.fellBack) "SWITCHED TO MIC" else "LISTENING · ${state.source.label().uppercase()}",
             headline = "",
-            body = when (state.mode) {
-                ListenMode.HUM -> "Keep going. The chorus usually works best."
+            body = when {
+                state.fellBack -> "Phone audio came through silent, so TuneTap is listening through the mic. Turn the sound up on the speaker."
+                state.source == ListenMode.PHONE_AUDIO -> "Hearing this phone's sound directly. Keep it playing; volume and earphones don't matter."
+                state.source == ListenMode.HUM -> "Keep going. The chorus usually works best."
                 else -> "Keep the phone close to the sound."
             },
         )
@@ -39,12 +42,24 @@ fun copyFor(state: ListenState, mode: ListenMode, provider: Provider?, micPerman
             headline = "One\nsec…",
             body = "Sending the clip to $via. It's deleted straight after.",
         )
-        is ListenState.Found -> StateCopy(eyebrow = "LAST MATCH", headline = "Got\nit.", body = null)
+        is ListenState.Found -> StateCopy(
+            eyebrow = "LAST MATCH",
+            headline = "Got\nit.",
+            body = if (state.fellBack) "Phone audio was silent, so this one came through the mic." else null,
+        )
         is ListenState.Failed -> errorCopy(state.error, micPermanentlyDenied)
     }
 }
 
+private const val CONSENT_NOTE =
+    "Android will ask to share your screen. TuneTap only takes the sound, and only for 10 seconds."
+
 private fun idleCopy(mode: ListenMode) = when (mode) {
+    ListenMode.AUTO -> StateCopy(
+        eyebrow = "AUTO · 10 S",
+        headline = "What's\nplaying?",
+        body = "Hears this phone first, earphones in or not. If the app won't share its sound, switches to the mic. $CONSENT_NOTE",
+    )
     ListenMode.HUM -> StateCopy(
         eyebrow = "HUM OR SING · 12 S",
         headline = "Hum\nit.",
@@ -53,7 +68,7 @@ private fun idleCopy(mode: ListenMode) = when (mode) {
     ListenMode.PHONE_AUDIO -> StateCopy(
         eyebrow = "PHONE AUDIO · 10 S",
         headline = "What's\nplaying?",
-        body = "Hears what's playing on this phone, earphones in or not.",
+        body = "Hears what's playing on this phone, earphones in or not. $CONSENT_NOTE",
     )
     ListenMode.AROUND_ME -> StateCopy(
         eyebrow = "AROUND ME · 10 S",
@@ -90,9 +105,14 @@ private fun errorCopy(e: RecognitionError, micPermanentlyDenied: Boolean): State
         StateAction.TRY_AGAIN, "Try again",
     )
     RecognitionError.CaptureBlocked -> StateCopy(
-        "PHONE AUDIO", "Can't hear\nthat app.",
-        "That app doesn't let other apps capture its sound. Around me will still work through the speaker.",
-        StateAction.USE_AROUND_ME, "Use Around me",
+        "PHONE AUDIO", "Nothing came\nthrough.",
+        "Either nothing was playing, or that app doesn't let others capture its sound. Auto switches to the mic when this happens.",
+        StateAction.USE_AUTO, "Use Auto",
+    )
+    RecognitionError.ProjectionDenied -> StateCopy(
+        "PHONE AUDIO", "Sharing was\ncancelled.",
+        "Android needs you to tap Start on its screen-share prompt for TuneTap to hear this phone. Only the sound is used.",
+        StateAction.TRY_AGAIN, "Try again",
     )
     is RecognitionError.NotConfigured -> StateCopy(
         "SETUP", "No key\nyet.",

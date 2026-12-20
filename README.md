@@ -8,7 +8,7 @@ Find out what song is playing on your Android phone. TuneTap can listen in three
 
 It starts from a Quick Settings tile and opens the result straight in your music app. [BitChord](https://github.com/kushagrasinghx/BitChord) is the default.
 
-> **Status:** stage 1 of 7 works: listening through the mic and identifying the song inside the app. Progress is tracked in the [project board and issues](../../issues).
+> **Status:** stages 1–2 of 7 are built: mic, humming and phone-audio recognition in the app, with Auto falling back to the mic. Progress is tracked in the [project board and issues](../../issues).
 
 ## Setup
 
@@ -45,6 +45,13 @@ Sign up at [dashboard.audd.io](https://dashboard.audd.io) and copy your API toke
 
 If only one provider has keys, TuneTap uses that one.
 
+## Phone audio
+
+Phone audio uses Android's playback capture API. Every time, Android shows its "Start recording or casting?" prompt, because it treats capturing audio from other apps as screen sharing. Tap **Start**. TuneTap only takes the sound, for 10 seconds, and then stops the share.
+
+- Playback capture records the sound before it's sent to an output, so it works with the speaker, wired earphones or Bluetooth.
+- Apps can block capture. When they do, the recording comes back silent. **Auto** then switches to the mic and tells you it did. **Phone audio** on its own reports "Nothing came through" instead.
+
 ## Privacy
 
 - Audio is recorded into memory and written to a temporary file only while it is being uploaded. The file is deleted as soon as the provider answers, or the next time you listen if the app crashed in between.
@@ -57,7 +64,8 @@ Keys built into an APK can be pulled out of it. That's fine for a personal build
 
 ```
 app/src/main/java/org/tunetap/
-  audio/         mic capture, PCM → mono 16-bit WAV, silence detection
+  audio/         mic and playback capture, PCM → mono 16-bit WAV, silence detection
+  service/       foreground service (mediaProjection | microphone), listening notification
   recognition/   SongRecognizer interface, ACRCloud and AudD implementations
   session/       ListenSession: the single place a listen runs
   data/          settings (DataStore)
