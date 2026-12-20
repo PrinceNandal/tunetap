@@ -51,14 +51,13 @@ fun copyFor(state: ListenState, mode: ListenMode, provider: Provider?, micPerman
     }
 }
 
-private const val CONSENT_NOTE =
-    "Android will ask to share your screen. TuneTap only takes the sound, and only for 10 seconds."
+private const val CONSENT_NOTE = "Android asks to share your screen; only the sound is used."
 
 private fun idleCopy(mode: ListenMode) = when (mode) {
     ListenMode.AUTO -> StateCopy(
         eyebrow = "AUTO · 10 S",
         headline = "What's\nplaying?",
-        body = "Hears this phone first, earphones in or not. If the app won't share its sound, switches to the mic. $CONSENT_NOTE",
+        body = "Hears this phone first, earphones in or not, and switches to the mic if an app blocks it. $CONSENT_NOTE",
     )
     ListenMode.HUM -> StateCopy(
         eyebrow = "HUM OR SING · 12 S",

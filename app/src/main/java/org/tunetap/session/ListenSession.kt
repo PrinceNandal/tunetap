@@ -1,6 +1,7 @@
 package org.tunetap.session
 
 import android.media.projection.MediaProjection
+import android.util.Log
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -102,6 +103,7 @@ class ListenSession @Inject constructor(
             null
         }
 
+        if (source == ListenMode.PHONE_AUDIO) Log.i(TAG, "phone audio: ${clip?.loudnessDb() ?: "capture failed"} dBFS")
         val phoneSilent = source == ListenMode.PHONE_AUDIO && (clip == null || clip.loudnessDb() < Signal.SILENCE_DB)
         if (phoneSilent) {
             if (mode != ListenMode.AUTO) return fail(RecognitionError.CaptureBlocked, mode)
@@ -119,6 +121,7 @@ class ListenSession @Inject constructor(
             } catch (e: SecurityException) {
                 return fail(RecognitionError.MicPermissionDenied, mode)
             }
+            Log.i(TAG, "mic${if (fellBack) " (fallback)" else ""}: ${clip.loudnessDb()} dBFS")
             if (clip.loudnessDb() < Signal.SILENCE_DB) return fail(RecognitionError.TooQuiet, mode)
         }
 
@@ -171,6 +174,7 @@ class ListenSession @Inject constructor(
 
     companion object {
         const val METER_BARS = 40
+        private const val TAG = "TuneTap"
 
         fun durationFor(source: ListenMode): Long = when (source) {
             ListenMode.HUM -> 12_000 // a melody needs a phrase or two

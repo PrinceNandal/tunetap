@@ -29,6 +29,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -52,8 +55,6 @@ fun ListenButton(state: ListenState, onListen: () -> Unit, onStop: () -> Unit, m
     }
     val fill by animateFloatAsState(progress, tween(if (busy) 120 else 300), label = "fill")
     val track by animateColorAsState(if (busy) c.surfaceRaised else c.signal, label = "track")
-    val ink = if (busy && fill < 0.55f) c.text else c.onSignal
-
     val label = when (state) {
         is ListenState.Listening -> "Stop"
         is ListenState.Identifying -> "Matching"
@@ -82,17 +83,29 @@ fun ListenButton(state: ListenState, onListen: () -> Unit, onStop: () -> Unit, m
     ) {
         if (busy) {
             Box(Modifier.fillMaxHeight().fillMaxWidth(fill).background(c.signal))
+            // Two copies of the label: light over the track, dark over the fill,
+            // each clipped to its side, so the text flips colour exactly at the edge.
+            ButtonLabel(label, trailing, c.text, c.textMuted, Modifier.drawWithContent {
+                clipRect(left = size.width * fill) { this@drawWithContent.drawContent() }
+            })
+            ButtonLabel(label, trailing, c.onSignal, c.onSignal, Modifier.drawWithContent {
+                clipRect(right = size.width * fill) { this@drawWithContent.drawContent() }
+            })
+        } else {
+            ButtonLabel(label, trailing, c.onSignal, c.onSignal, Modifier)
         }
-        Row(
-            Modifier.fillMaxWidth().fillMaxHeight().padding(horizontal = 28.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(label, style = TuneTap.type.button, color = ink)
-            Spacer(Modifier.weight(1f))
-            if (trailing != null) {
-                Text(trailing, style = TuneTap.type.bodyStrong, color = if (fill > 0.9f) c.onSignal else c.textMuted)
-            }
-        }
+    }
+}
+
+@Composable
+private fun ButtonLabel(label: String, trailing: String?, ink: Color, trailingInk: Color, modifier: Modifier) {
+    Row(
+        modifier.fillMaxWidth().fillMaxHeight().padding(horizontal = 28.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, style = TuneTap.type.button, color = ink)
+        Spacer(Modifier.weight(1f))
+        if (trailing != null) Text(trailing, style = TuneTap.type.bodyStrong, color = trailingInk)
     }
 }
 
