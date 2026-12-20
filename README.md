@@ -8,7 +8,7 @@ Find out what song is playing on your Android phone. TuneTap can listen in three
 
 It starts from a Quick Settings tile and opens the result straight in your music app. [BitChord](https://github.com/kushagrasinghx/BitChord) is the default.
 
-> **Status:** stages 1–3 of 7 are built: mic, humming and phone-audio recognition, Auto fallback to the mic, and the Quick Settings tile. Progress is tracked in the [project board and issues](../../issues).
+> **Status:** stages 1–4 of 7 are built: mic, humming and phone-audio recognition, Auto fallback to the mic, the Quick Settings tile, and opening results in BitChord or another linked app. Progress is tracked in the [project board and issues](../../issues).
 
 ## Setup
 
@@ -44,6 +44,13 @@ The keys go into `BuildConfig` when you build. They are never written into the s
 Sign up at [dashboard.audd.io](https://dashboard.audd.io) and copy your API token into `AUDD_API_TOKEN`. The first 300 requests are free. AudD doesn't document support for humming.
 
 If only one provider has keys, TuneTap uses that one.
+
+## Opening results in your music app
+
+The result sheet has a big **Open in BitChord** button. Choose a different default under **Settings → Open results in**. The list includes any installed music app that supports Android's "play from search" request, plus YouTube Music, Spotify and YouTube links (these open in a browser if the app isn't installed).
+
+- **BitChord:** if the recogniser returned a YouTube video ID, TuneTap opens that exact track (`music.youtube.com/watch?v=…`). Otherwise it sends BitChord a "play from search" request, and BitChord plays its top search result. If that fails, TuneTap shares a search link, which BitChord opens in its Search tab. As a last resort, it copies the title to the clipboard. All of these work with BitChord as it is; no changes to BitChord are needed.
+- **Open automatically:** when TuneTap is on screen, the song opens the moment it's found. Android doesn't let an app open another app from the background, so after a listen from the tile it takes one tap: the result notification then opens the song directly.
 
 ## Quick Settings tile
 

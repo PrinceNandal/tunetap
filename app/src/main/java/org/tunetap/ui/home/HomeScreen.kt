@@ -41,6 +41,10 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.IconButton
+import org.tunetap.integrations.linkedapps.OpenResult
+import org.tunetap.ui.result.OpenViewModel
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -74,7 +78,11 @@ import org.tunetap.ui.theme.TuneTap
 private val HomeModes = listOf(ListenMode.AUTO, ListenMode.PHONE_AUDIO, ListenMode.AROUND_ME, ListenMode.HUM)
 
 @Composable
-fun HomeRoute(vm: HomeViewModel = hiltViewModel()) {
+fun HomeRoute(
+    onOpenSettings: () -> Unit,
+    vm: HomeViewModel = hiltViewModel(),
+    open: OpenViewModel = hiltViewModel(),
+) {
     val context = LocalContext.current
     val state by vm.state.collectAsStateWithLifecycle()
     val levels by vm.levels.collectAsStateWithLifecycle()
@@ -82,6 +90,15 @@ fun HomeRoute(vm: HomeViewModel = hiltViewModel()) {
     val provider by vm.provider.collectAsStateWithLifecycle()
     val sheetOpen by vm.sheetOpen.collectAsStateWithLifecycle()
     val tileAdded by vm.tileAdded.collectAsStateWithLifecycle()
+
+    // A new match: open the default app straight away if asked to, else show the sheet.
+    LaunchedEffect(vm) {
+        vm.newMatches.collect { found ->
+            val opened = open.autoOpen.value &&
+                open.openDefault(context, found.song) == OpenResult.Opened
+            if (!opened) vm.openSheet()
+        }
+    }
 
     var askedForMic by rememberSaveable { mutableStateOf(false) }
     val activity = context as? Activity
@@ -126,6 +143,7 @@ fun HomeRoute(vm: HomeViewModel = hiltViewModel()) {
         provider = provider,
         showAddTile = !tileAdded && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU,
         onAddTile = { requestAddTile(context, vm::markTileAdded) },
+        onOpenSettings = onOpenSettings,
         micPermanentlyDenied = micPermanentlyDenied,
         onMode = vm::setMode,
         onListen = ::listen,
@@ -174,6 +192,7 @@ fun HomeScreen(
     provider: Provider?,
     showAddTile: Boolean,
     onAddTile: () -> Unit,
+    onOpenSettings: () -> Unit,
     micPermanentlyDenied: Boolean,
     onMode: (ListenMode) -> Unit,
     onListen: () -> Unit,
@@ -200,7 +219,7 @@ fun HomeScreen(
             .windowInsetsPadding(WindowInsets.safeDrawing)
             .padding(horizontal = 24.dp),
     ) {
-        TopBar(provider, showAddTile, onAddTile)
+        TopBar(provider, showAddTile, onAddTile, onOpenSettings)
         Spacer(Modifier.weight(1f))
 
         Headline(state, mode, provider, micPermanentlyDenied, onAction, onOpenResult)
@@ -233,7 +252,7 @@ fun HomeScreen(
 }
 
 @Composable
-private fun TopBar(provider: Provider?, showAddTile: Boolean, onAddTile: () -> Unit) {
+private fun TopBar(provider: Provider?, showAddTile: Boolean, onAddTile: () -> Unit, onOpenSettings: () -> Unit) {
     val c = TuneTap.colors
     Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(10.dp).clip(RoundedCornerShape(3.dp)).background(c.signalInk))
@@ -258,6 +277,9 @@ private fun TopBar(provider: Provider?, showAddTile: Boolean, onAddTile: () -> U
             style = TuneTap.type.eyebrow,
             color = if (provider == null) c.alert else c.textMuted,
         )
+        IconButton(onClick = onOpenSettings, modifier = Modifier.padding(start = 4.dp)) {
+            Icon(Icons.Rounded.Tune, contentDescription = "Settings", tint = c.text)
+        }
     }
 }
 

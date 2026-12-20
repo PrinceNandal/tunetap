@@ -3,7 +3,9 @@ package org.tunetap.ui.home
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -45,16 +47,16 @@ class HomeViewModel @Inject constructor(
     private val _sheetOpen = MutableStateFlow(false)
     val sheetOpen: StateFlow<Boolean> = _sheetOpen.asStateFlow()
 
-    init {
-        // Every new match opens the result sheet once.
-        viewModelScope.launch {
-            // Seed with the current state: a match seen earlier (e.g. via the notification)
-            // shouldn't pop up again just because the app was opened.
-            var last: Any? = session.state.value
-            session.state.collect { s ->
-                if (s is ListenState.Found && s !== last) _sheetOpen.value = true
-                last = s
-            }
+    /**
+     * Each new match, once. The screen decides: auto-open the default app, or
+     * show the sheet. Seeded with the current state so a match already seen
+     * (e.g. via the notification) doesn't fire again when the app opens.
+     */
+    val newMatches: Flow<ListenState.Found> = flow {
+        var last: Any? = session.state.value
+        session.state.collect { s ->
+            if (s is ListenState.Found && s !== last) emit(s)
+            last = s
         }
     }
 

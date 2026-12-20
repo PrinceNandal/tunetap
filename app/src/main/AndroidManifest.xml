@@ -9,6 +9,22 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
 
+    <!-- Android 11+ package visibility: the music apps a result can open in. -->
+    <queries>
+        <intent>
+            <action android:name="android.media.action.MEDIA_PLAY_FROM_SEARCH" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.APP_MUSIC" />
+        </intent>
+        <package android:name="com.music.bitchord" />
+        <package android:name="com.dev.bitchord" />
+        <package android:name="com.google.android.apps.youtube.music" />
+        <package android:name="com.google.android.youtube" />
+        <package android:name="com.spotify.music" />
+    </queries>
+
     <application
         android:name=".TuneTapApp"
         android:allowBackup="false"
@@ -60,6 +76,14 @@
             <meta-data android:name="android.service.quicksettings.ACTIVE_TILE" android:value="true" />
             <meta-data android:name="android.service.quicksettings.TOGGLEABLE_TILE" android:value="true" />
         </service>
+
+        <!-- Invisible: opens a result in a linked app from a notification, with fallbacks. -->
+        <activity
+            android:name=".integrations.linkedapps.OpenSongActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.TuneTap.Invisible" />
 
         <receiver android:name=".service.CopyReceiver" android:exported="false" />
 

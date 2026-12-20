@@ -4,6 +4,11 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.widget.Toast
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import org.tunetap.integrations.linkedapps.OpenResult
+import org.tunetap.integrations.linkedapps.OpenTarget
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -52,7 +57,13 @@ import org.tunetap.ui.theme.TuneTap
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ResultSheet(song: Song, heardVia: ListenMode, fellBack: Boolean, onDismiss: () -> Unit) {
+fun ResultSheet(
+    song: Song,
+    heardVia: ListenMode,
+    fellBack: Boolean,
+    onDismiss: () -> Unit,
+    open: OpenViewModel = hiltViewModel(),
+) {
     val c = TuneTap.colors
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -67,12 +78,31 @@ fun ResultSheet(song: Song, heardVia: ListenMode, fellBack: Boolean, onDismiss: 
             )
         },
     ) {
-        ResultContent(song, heardVia, fellBack)
+        val targets by open.targets.collectAsStateWithLifecycle()
+        val default by open.defaultTarget.collectAsStateWithLifecycle()
+        val context = LocalContext.current
+        val launch: (OpenTarget) -> Unit = { target ->
+            when (open.open(context, target, song)) {
+                OpenResult.Opened -> onDismiss()
+                OpenResult.CopiedInstead ->
+                    Toast.makeText(context, "Couldn't open ${target.label}. Title copied.", Toast.LENGTH_SHORT).show()
+                OpenResult.NotInstalled ->
+                    Toast.makeText(context, "${target.label} isn't installed", Toast.LENGTH_SHORT).show()
+            }
+        }
+        ResultContent(song, heardVia, fellBack, default, targets.others(default), launch)
     }
 }
 
 @Composable
-private fun ResultContent(song: Song, heardVia: ListenMode, fellBack: Boolean) {
+private fun ResultContent(
+    song: Song,
+    heardVia: ListenMode,
+    fellBack: Boolean,
+    default: OpenTarget,
+    others: List<OpenTarget>,
+    onOpen: (OpenTarget) -> Unit,
+) {
     val c = TuneTap.colors
     val t = TuneTap.type
     val context = LocalContext.current
@@ -100,6 +130,10 @@ private fun ResultContent(song: Song, heardVia: ListenMode, fellBack: Boolean) {
             }
         }
         Spacer(Modifier.height(28.dp))
+        PrimaryOpenButton(default, onOpen = { onOpen(default) })
+        Spacer(Modifier.height(20.dp))
+        AlsoOpenIn(others, onOpen)
+        Spacer(Modifier.height(20.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             var copied by remember { mutableStateOf(false) }
             LaunchedEffect(copied) { if (copied) { delay(1600); copied = false } }

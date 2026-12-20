@@ -6,6 +6,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.serialization.json.Json
 import org.tunetap.recognition.ListenMode
 import org.tunetap.recognition.Song
@@ -16,6 +17,7 @@ import org.tunetap.ui.theme.TuneTapTheme
  * result notification shows. The song travels in the intent, so it still
  * opens after the process has been killed.
  */
+@AndroidEntryPoint
 class ResultActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {

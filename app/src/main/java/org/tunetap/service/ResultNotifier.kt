@@ -24,6 +24,9 @@ import coil3.toBitmap
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.tunetap.R
+import org.tunetap.data.SettingsRepository
+import org.tunetap.integrations.linkedapps.LinkedApps
+import org.tunetap.integrations.linkedapps.OpenSongActivity
 import org.tunetap.recognition.Song
 import org.tunetap.session.ListenState
 import org.tunetap.ui.home.StateCopy
@@ -34,7 +37,11 @@ import javax.inject.Singleton
 
 /** Heads-up notifications for listens that finish while TuneTap isn't on screen. */
 @Singleton
-class ResultNotifier @Inject constructor(@ApplicationContext private val context: Context) {
+class ResultNotifier @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val settings: SettingsRepository,
+    private val linkedApps: LinkedApps,
+) {
 
     private val manager = NotificationManagerCompat.from(context)
 
@@ -50,9 +57,16 @@ class ResultNotifier @Inject constructor(@ApplicationContext private val context
 
     suspend fun found(state: ListenState.Found) {
         val song = state.song
-        val open = PendingIntent.getActivity(
+        val prefs = settings.current()
+        val target = linkedApps.resolveDefault(prefs.defaultTarget)
+        val details = PendingIntent.getActivity(
             context, REQ_OPEN,
             ResultActivity.intent(context, song, state.heardVia, state.fellBack),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val openInApp = PendingIntent.getActivity(
+            context, REQ_OPEN_APP,
+            OpenSongActivity.intent(context, song, target.id),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val copy = PendingIntent.getBroadcast(
@@ -68,7 +82,10 @@ class ResultNotifier @Inject constructor(@ApplicationContext private val context
             .setContentText(song.artist)
             .setSubText(via)
             .setLargeIcon(artwork(song))
-            .setContentIntent(open)
+            // Android won't let an app open another app from the background, so
+            // auto-open from the tile means: one tap on this notification opens it.
+            .setContentIntent(if (prefs.autoOpen) openInApp else details)
+            .addAction(0, if (prefs.autoOpen) "Details" else "Open in ${target.label}", if (prefs.autoOpen) details else openInApp)
             .addAction(0, "Copy", copy)
             .setAutoCancel(true)
             .setCategory(NotificationCompat.CATEGORY_RECOMMENDATION)
@@ -120,6 +137,7 @@ class ResultNotifier @Inject constructor(@ApplicationContext private val context
         private const val REQ_OPEN = 10
         private const val REQ_COPY = 11
         private const val REQ_RETRY = 12
+        private const val REQ_OPEN_APP = 13
     }
 }
 

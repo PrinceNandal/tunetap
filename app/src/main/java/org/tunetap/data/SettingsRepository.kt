@@ -23,6 +23,10 @@ data class Settings(
     /** The tile uses whatever mode was last picked in the app. */
     val lastMode: ListenMode = ListenMode.AUTO,
     val tileAdded: Boolean = false,
+    /** [org.tunetap.integrations.linkedapps.OpenTarget.id]; null = BitChord if installed. */
+    val defaultTarget: String? = null,
+    /** Open the default app as soon as a song is found (when TuneTap is on screen). */
+    val autoOpen: Boolean = false,
 )
 
 @Singleton
@@ -34,6 +38,8 @@ class SettingsRepository @Inject constructor(@ApplicationContext context: Contex
             provider = p[PROVIDER].toEnum(Provider.ACRCLOUD),
             lastMode = p[LAST_MODE].toEnum(ListenMode.AUTO),
             tileAdded = p[TILE_ADDED] ?: false,
+            defaultTarget = p[DEFAULT_TARGET],
+            autoOpen = p[AUTO_OPEN] ?: false,
         )
     }
 
@@ -42,11 +48,15 @@ class SettingsRepository @Inject constructor(@ApplicationContext context: Contex
     suspend fun setProvider(provider: Provider) = store.edit { it[PROVIDER] = provider.name }
     suspend fun setLastMode(mode: ListenMode) = store.edit { it[LAST_MODE] = mode.name }
     suspend fun setTileAdded(added: Boolean) = store.edit { it[TILE_ADDED] = added }
+    suspend fun setDefaultTarget(id: String) = store.edit { it[DEFAULT_TARGET] = id }
+    suspend fun setAutoOpen(on: Boolean) = store.edit { it[AUTO_OPEN] = on }
 
     private companion object {
         val PROVIDER = stringPreferencesKey("provider")
         val LAST_MODE = stringPreferencesKey("last_mode")
         val TILE_ADDED = booleanPreferencesKey("tile_added")
+        val DEFAULT_TARGET = stringPreferencesKey("default_target")
+        val AUTO_OPEN = booleanPreferencesKey("auto_open")
     }
 }
 
