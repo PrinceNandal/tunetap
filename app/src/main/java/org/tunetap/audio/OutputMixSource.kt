@@ -16,14 +16,15 @@ class OutputMixUnavailableException(cause: Throwable? = null) : Exception("Can't
  * without Android's screen-share prompt.
  *
  * Android's Visualizer on session 0 exposes the output mix to anyone with the
- * mic permission. It isn't meant for recording: each read returns only the
- * latest [captureSize] 8-bit mono samples. Reading faster than that window
- * fills means consecutive reads overlap, and [Stitcher] lines them up into
- * one continuous stream. 8-bit is coarse, but fingerprints only need peaks.
+ * mic permission. It isn't meant for recording, and measured on a Pixel it
+ * shows a fresh, unrelated ~21 ms block (1024 8-bit samples at 48 kHz) about
+ * every 40 ms: roughly half the audio, in pieces that don't join. So each new
+ * block is placed at the moment it appeared, with soft edges, and the holes
+ * are left quiet ([TimedAssembler]). Fingerprints only need peaks at the right
+ * times, so a half-covered clip can still match.
  *
- * Limits: apps that forbid capture may still show up here (Android doesn't
- * apply the playback-capture opt-out to it), and audio sent straight to
- * hardware (offloaded music playback) never passes the mixer and is missed.
+ * Limits: audio sent straight to hardware (offloaded music playback) never
+ * passes the mixer and is missed.
  */
 class OutputMixSource @Inject constructor() {
 
@@ -41,127 +42,93 @@ class OutputMixSource @Inject constructor() {
         // The Visualizer reports its rate in milliHertz.
         val rate = (visualizer.samplingRate / 1000).takeIf { it > 0 } ?: 48_000
         val window = ByteArray(visualizer.captureSize)
-        val stitcher = Stitcher(window.size, totalSamples = (rate * durationMs / 1000).toInt())
+        val previous = ByteArray(window.size)
+        val assembler = TimedAssembler(window.size, totalSamples = (rate * durationMs / 1000).toInt())
         val written = AtomicInteger(0)
-        live.snapshotter = { stitcher.clip(written.get(), rate) }
+        live.snapshotter = { assembler.clip(written.get(), rate) }
+        val start = SystemClock.elapsedRealtime()
         try {
-            val start = SystemClock.elapsedRealtime()
             var lastLevelAt = 0L
-            while (!stitcher.full && !live.stopRequested && SystemClock.elapsedRealtime() - start < durationMs + 2_000) {
+            while (!live.stopRequested) {
                 ensureActive()
-                val now = SystemClock.elapsedRealtime()
+                val elapsed = SystemClock.elapsedRealtime() - start
+                if (elapsed >= durationMs) break
                 if (visualizer.getWaveForm(window) != Visualizer.SUCCESS) throw OutputMixUnavailableException()
-                stitcher.add(window, expectedNew = ((now - stitcher.lastAt) * rate / 1000).toInt(), at = now)
-                written.set(stitcher.size)
-                if (now - lastLevelAt >= 50) {
-                    onLevel(Signal.meterLevel(stitcher.recentDb()))
-                    lastLevelAt = now
+                if (!window.contentEquals(previous)) {
+                    // The block is the audio that just played: it ends now.
+                    assembler.place(window, endAt = (elapsed * rate / 1000).toInt())
+                    window.copyInto(previous)
                 }
-                // A window lasts ~21 ms at 48 kHz; reading every 8 ms keeps reads overlapping.
-                Thread.sleep(8)
+                written.set(minOf((elapsed * rate / 1000).toInt(), assembler.capacity))
+                if (elapsed - lastLevelAt >= 50) {
+                    onLevel(Signal.meterLevel(assembler.recentDb(written.get())))
+                    lastLevelAt = elapsed
+                }
+                Thread.sleep(5)
             }
         } finally {
-            Log.i("TuneTap", "output mix: ${stitcher.size} samples at $rate Hz, ${stitcher.gaps} gaps")
+            Log.i("TuneTap", "output mix: ${assembler.blocks} blocks, ${"%.0f".format(assembler.coverage(written.get()) * 100)}% covered, $rate Hz")
             live.snapshotter = null
             runCatching { visualizer.enabled = false }
             visualizer.release()
         }
-        stitcher.clip(stitcher.size, rate)
+        assembler.clip(written.get(), rate)
     }
 }
 
 /**
- * Joins overlapping snapshots of a moving window into one stream. Each new
- * window should equal the previous one shifted left by however many samples
- * arrived in between; that shift is found by comparison, nearest the shift
- * the elapsed time predicts (which also settles flat stretches like silence,
- * where every shift matches).
+ * Lays blocks of 8-bit audio onto a timeline at the positions they were heard,
+ * tapering each block's edges so the cuts don't add clicks (which would read
+ * as extra peaks). Unfilled stretches stay silent.
  */
-internal class Stitcher(private val windowSize: Int, private val totalSamples: Int) {
-    private val out = ByteArray(totalSamples)
-    private val previous = ByteArray(windowSize)
-    private var hasPrevious = false
+internal class TimedAssembler(private val blockSize: Int, totalSamples: Int) {
+    private val out = ShortArray(totalSamples)
+    private val filled = BooleanArray(totalSamples)
+    val capacity = totalSamples
 
-    var size = 0
-        private set
-    var lastAt = 0L
-        private set
-    val full get() = size >= totalSamples
-
-    /** Windows that didn't overlap the one before: audio was lost there. */
-    var gaps = 0
+    var blocks = 0
         private set
 
-    fun add(window: ByteArray, expectedNew: Int, at: Long) {
-        if (!hasPrevious) {
-            append(window, 0)
-        } else {
-            val shift = findShift(window, expectedNew.coerceIn(0, windowSize))
-            when {
-                shift == 0 -> return // nothing new yet
-                shift < 0 -> { gaps++; append(window, 0) } // fell behind: keep what we have
-                else -> append(window, windowSize - shift)
-            }
+    fun place(block: ByteArray, endAt: Int) {
+        val start = endAt - blockSize
+        for (i in block.indices) {
+            val at = start + i
+            if (at < 0 || at >= out.size) continue
+            out[at] = (toPcm(block[i]) * taper(i)).toInt().toShort()
+            filled[at] = true
         }
-        window.copyInto(previous)
-        hasPrevious = true
-        lastAt = at
+        blocks++
     }
 
-    /**
-     * New samples in [window] relative to the previous one, or -1 if they don't
-     * overlap. Tries shifts outward from [expected], so the first match is the nearest.
-     */
-    internal fun findShift(window: ByteArray, expected: Int): Int {
-        val max = windowSize - MIN_OVERLAP
-        for (d in 0..max) {
-            val above = expected + d
-            if (above <= max && overlaps(window, above)) return above
-            val below = expected - d
-            if (d > 0 && below >= 0 && overlaps(window, below)) return below
-            if (above > max && below < 0) break
-        }
-        return -1
+    /** Raised-cosine ramps over the first and last [EDGE] samples. */
+    private fun taper(i: Int): Float {
+        val d = minOf(i, blockSize - 1 - i)
+        return if (d >= EDGE) 1f else (0.5f - 0.5f * kotlin.math.cos(Math.PI.toFloat() * d / EDGE))
     }
 
-    private fun overlaps(window: ByteArray, shift: Int): Boolean {
-        val n = windowSize - shift
-        var mismatches = 0
-        val allowed = n / 50 // 2%: tolerate the odd rounding difference
-        for (i in 0 until n) {
-            if (window[i] != previous[i + shift]) {
-                if (++mismatches > allowed) return false
-            }
-        }
-        return true
+    fun coverage(upTo: Int): Float {
+        val n = minOf(upTo, out.size)
+        if (n == 0) return 0f
+        var c = 0
+        for (i in 0 until n) if (filled[i]) c++
+        return c.toFloat() / n
     }
 
-    private fun append(window: ByteArray, from: Int) {
-        val n = minOf(windowSize - from, totalSamples - size)
-        if (n > 0) window.copyInto(out, size, from, from + n)
-        size += maxOf(n, 0)
+    /** dBFS of the last ~50 ms that has sound, for the meter. */
+    fun recentDb(upTo: Int): Float {
+        val end = minOf(upTo, out.size)
+        val from = maxOf(0, end - 2_400)
+        return Signal.dbfs(out, from, end)
     }
 
-    /** dBFS of the last ~50 ms, for the meter. */
-    fun recentDb(): Float {
-        val n = minOf(size, 2_400)
-        if (n == 0) return -90f
-        val pcm = ShortArray(n) { i -> toPcm(out[size - n + i]) }
-        return Signal.dbfs(pcm, 0, n)
-    }
-
-    /** The first [count] samples as a 16 kHz mono clip. */
     fun clip(count: Int, rate: Int): AudioClip {
-        val pcm = ShortArray(count) { toPcm(out[it]) }
-        return AudioClip(Signal.toMono(pcm, count, 1, rate, MicSource.RATE), MicSource.RATE)
+        val n = minOf(count, out.size)
+        return AudioClip(Signal.toMono(out, n, 1, rate, MicSource.RATE), MicSource.RATE)
     }
 
-    internal fun clipBytes(): ByteArray = out.copyOf(size)
-
-    private fun toPcm(b: Byte): Short = (((b.toInt() and 0xFF) - 128) shl 8).toShort()
+    private fun toPcm(b: Byte): Float = (((b.toInt() and 0xFF) - 128) shl 8).toFloat()
 
     private companion object {
-        /** Below this many shared samples, a "match" could be chance. */
-        const val MIN_OVERLAP = 64
+        const val EDGE = 48
     }
 }

@@ -90,6 +90,10 @@ Phone audio uses Android's playback capture API, the only official way for an ap
 
 The setting survives updates and reboots, and is cleared when you uninstall. The casting chip still shows in the status bar while TuneTap listens. Tested with adb on a Pixel running Android 17. Other open-source recognisers such as [Audile](https://github.com/aleksey-saenko/MusicRecognizer/blob/main/docs/bypass-internal-audio-permission.md) document the same approach.
 
+### No prompt and no setup (experimental)
+
+**Settings → Phone audio → Listen without screen casting** skips screen casting entirely. TuneTap reads what the phone is playing through Android's audio visualizer (`Visualizer` on session 0), which needs only the microphone permission. The visualizer hands out short 8-bit snapshots rather than a continuous stream, so TuneTap places each one at the moment it arrived and leaves gaps where it heard nothing. On a Pixel 11 Pro (Android 17) that covers about half the sound. Shazam still matches, but in about 7 seconds instead of about 3. In testing it matched 4 songs out of 6 over Bluetooth earphones; both misses happened while the music player had stalled. If it hears nothing, Auto falls back to the mic. Other phones may limit the visualizer differently.
+
 ## Privacy
 
 - Audio is recorded into memory and written to a temporary file only while it is being uploaded. The file is deleted as soon as the provider answers, or the next time you listen if the app crashed in between.

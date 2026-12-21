@@ -249,7 +249,7 @@ class ListenSession @Inject constructor(
         /** First early try once there's this much audio; Shazam often needs no more. */
         private const val FIRST_TRY_MS = 3_000L
         /** Pause between early tries, on top of the request's own time. */
-        private const val RETRY_MS = 1_500L
+        private const val RETRY_MS = 2_500L
         private const val TAG = "TuneTap"
 
         fun durationFor(source: ListenMode): Long = when (source) {
