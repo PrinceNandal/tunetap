@@ -39,7 +39,7 @@ data class Settings(
     /** Whether the "Android will ask to share your screen" note has been shown. */
     val consentExplained: Boolean = false,
     /** Experimental: hear phone audio through the output mix, with no screen-share prompt. */
-    val outputMix: Boolean = false,
+    val outputMix: Boolean = true,
 )
 
 @Singleton
@@ -58,7 +58,7 @@ class SettingsRepository @Inject constructor(@ApplicationContext context: Contex
             linkedApps = p[LINKED_APPS] ?: emptySet(),
             tileMode = p[TILE_MODE]?.let { name -> ListenMode.entries.firstOrNull { it.name == name } },
             consentExplained = p[CONSENT_EXPLAINED] ?: false,
-            outputMix = p[OUTPUT_MIX] ?: false,
+            outputMix = p[OUTPUT_MIX] ?: true,
         )
     }
 
