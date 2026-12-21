@@ -6,9 +6,9 @@ Find out what song is playing on your Android phone. TuneTap can listen in three
 - **Around me:** a song playing nearby, through the microphone.
 - **Hum:** a melody you hum or sing (needs ACRCloud keys).
 
-It starts from a Quick Settings tile and opens the result straight in your music app. [BitChord](https://github.com/kushagrasinghx/BitChord) is the default.
+It starts from a Quick Settings tile or a home-screen widget, stops as soon as the song is known (often in 3–4 seconds), and opens the result straight in your music app. [BitChord](https://github.com/kushagrasinghx/BitChord) is the default; you can link any other app.
 
-> **Status:** stages 1–4 of 7 are built: keyless recognition through Shazam (with AudD and ACRCloud as options), mic, humming and phone-audio listening, Auto fallback to the mic, the Quick Settings tile, and opening results in BitChord or another linked app. Progress is tracked in the [project board and issues](../../issues).
+> **Status:** all 7 stages are built: keyless recognition (Shazam, with AudD and ACRCloud as options), phone-audio, mic and hum listening, the Quick Settings tile, opening results in BitChord or any linked app, history, settings and a widget. Progress is tracked in the [issues](../../issues).
 
 ## Setup
 
@@ -56,6 +56,8 @@ With ACRCloud keys set, the Hum tab appears. Hum always uses ACRCloud, whichever
 
 The result sheet has a big **Open in BitChord** button. Choose a different default under **Settings → Open results in**. The list includes any installed music app that supports Android's "play from search" request, plus YouTube Music, Spotify and YouTube links (these open in a browser if the app isn't installed).
 
+**Link another app** adds any app on the phone. TuneTap opens songs in it the best way the app allows: it plays the song straight away if the app takes Android's "play from search" request, opens the app's own search if it has one, and otherwise opens the app with the title copied so you can paste it into its search.
+
 - **BitChord:** if the recogniser returned a YouTube video ID, TuneTap opens that exact track (`music.youtube.com/watch?v=…`). Otherwise it sends BitChord a "play from search" request, and BitChord plays its top search result. If that fails, TuneTap shares a search link, which BitChord opens in its Search tab. As a last resort, it copies the title to the clipboard. All of these work with BitChord as it is; no changes to BitChord are needed.
 - **Open automatically:** when TuneTap is on screen, the song opens the moment it's found. Android doesn't let an app open another app from the background, so after a listen from the tile it takes one tap: the result notification then opens the song directly.
 
@@ -63,37 +65,36 @@ The result sheet has a big **Open in BitChord** button. Choose a different defau
 
 Tap **+ Add tile** in the app (Android 13+), or edit Quick Settings and drag **TuneTap** in.
 
-- One tap starts a listen in the mode you last picked in the app. Tap again to stop.
+- One tap starts a listen in the mode you last picked in the app, or the one pinned under **Settings → Quick Settings tile**. Tap again to stop.
 - While it listens, the tile shows a live countdown.
 - When the match is ready, it arrives as a notification. Tap the notification to open the result sheet over whatever app you're in.
-- Phone audio still needs one extra tap, on Android's screen-share prompt, every time. Android has no way to skip it.
+- Phone audio needs one extra tap on Android's screen-share prompt, unless you've set it up to skip (see below).
+
+## Widget
+
+Long-press the home screen → Widgets → TuneTap. It shows the last song found (tap to reopen it) and a **Listen** button that works like the tile. Small sizes show just the button.
 
 ## Phone audio
 
-Phone audio uses Android's playback capture API. Every time, Android shows its "Start recording or casting?" prompt, because it treats capturing audio from other apps as screen sharing. Tap **Start**. TuneTap only takes the sound, for 10 seconds, and then stops the share.
+Phone audio uses Android's playback capture API, the only official way for an app to hear other apps. Android ties it to screen casting, so by default it shows its "Start recording or casting?" prompt every time. TuneTap only takes the sound, for up to 10 seconds, and then stops the share. The first time, TuneTap explains this before Android's prompt appears.
 
 - Playback capture records the sound before it's sent to an output, so it works with the speaker, wired earphones or Bluetooth.
 - Apps can block capture. When they do, the recording comes back silent. **Auto** then switches to the mic and tells you it did. **Phone audio** on its own reports "Nothing came through" instead.
 
-### Skipping the prompt on your own phone
+### Skipping the prompt
 
-If you'd rather not confirm the prompt every time, you can pre-approve TuneTap from a computer with adb:
+**Settings → Phone audio** walks through it. Android skips the prompt for an app whose "Project media" permission is set to allow, and only the shell (adb) or root can set it. There are two ways:
 
-```sh
-adb shell appops set org.tunetap PROJECT_MEDIA allow
-```
+- **Shizuku, no computer:** install [Shizuku](https://shizuku.rikka.app/download/), start it with Wireless debugging, allow TuneTap in it, then tap **Skip the prompt** in TuneTap. TuneTap runs the one command through Shizuku. You can stop or remove Shizuku afterwards.
+- **A computer:** `adb shell appops set org.tunetap PROJECT_MEDIA allow`. To undo: `adb shell appops reset org.tunetap`.
 
-The listen then starts straight away. Tested on a Pixel with Android 17. The setting survives updates and reboots, and is cleared when you uninstall. To bring the prompt back:
-
-```sh
-adb shell appops reset org.tunetap
-```
+The setting survives updates and reboots, and is cleared when you uninstall. The casting chip still shows in the status bar while TuneTap listens. Tested with adb on a Pixel running Android 17. Other open-source recognisers such as [Audile](https://github.com/aleksey-saenko/MusicRecognizer/blob/main/docs/bypass-internal-audio-permission.md) document the same approach.
 
 ## Privacy
 
 - Audio is recorded into memory and written to a temporary file only while it is being uploaded. The file is deleted as soon as the provider answers, or the next time you listen if the app crashed in between.
 - With Shazam, only a fingerprint (a list of frequency peaks) leaves the phone, along with a fixed placeholder location rather than yours. With AudD or ACRCloud, the clip itself is sent. Cover art is looked up by song title and artist through the public iTunes Search API.
-- Nothing is stored except the match itself. History arrives in a later stage.
+- History keeps title, artist, album and cover link on the phone (Room database); no audio and no fingerprint. Turn it off or clear it in Settings.
 
 Keys built into an APK can be pulled out of it. That's fine for a personal build. If you publish TuneTap, put a small proxy server in front of the provider instead.
 
@@ -101,12 +102,15 @@ Keys built into an APK can be pulled out of it. That's fine for a personal build
 
 ```
 app/src/main/java/org/tunetap/
+  access/        the screen-share prompt: checking it, skipping it via Shizuku
   audio/         mic and playback capture, PCM → mono 16-bit WAV, silence detection
-  service/       foreground service (mediaProjection | microphone), listening notification
-  recognition/   SongRecognizer interface; Shazam, AudD and ACRCloud implementations
-  session/       ListenSession: the single place a listen runs
-  data/          settings (DataStore)
-  ui/            Compose screens, theme
+  service/       foreground service, tile, notifications, the invisible hand-off activity
+  recognition/   SongRecognizer interface; Shazam (fingerprint port), AudD and ACRCloud
+  session/       ListenSession: the single place a listen runs, with early Shazam tries
+  integrations/  BitChord, linked apps, song links
+  data/          settings (DataStore), history (Room)
+  ui/            Compose screens: home, result sheet, history, settings, phone-audio setup
+  widget/        Glance home-screen widget
   di/            Hilt modules
 ```
 
