@@ -38,6 +38,8 @@ data class Settings(
     val tileMode: ListenMode? = null,
     /** Whether the "Android will ask to share your screen" note has been shown. */
     val consentExplained: Boolean = false,
+    /** Experimental: hear phone audio through the output mix, with no screen-share prompt. */
+    val outputMix: Boolean = false,
 )
 
 @Singleton
@@ -56,6 +58,7 @@ class SettingsRepository @Inject constructor(@ApplicationContext context: Contex
             linkedApps = p[LINKED_APPS] ?: emptySet(),
             tileMode = p[TILE_MODE]?.let { name -> ListenMode.entries.firstOrNull { it.name == name } },
             consentExplained = p[CONSENT_EXPLAINED] ?: false,
+            outputMix = p[OUTPUT_MIX] ?: false,
         )
     }
 
@@ -69,6 +72,7 @@ class SettingsRepository @Inject constructor(@ApplicationContext context: Contex
     suspend fun setHumEnabled(on: Boolean) = store.edit { it[HUM_ENABLED] = on }
     suspend fun setKeepHistory(on: Boolean) = store.edit { it[KEEP_HISTORY] = on }
     suspend fun setTileMode(mode: ListenMode?) = store.edit { if (mode == null) it.remove(TILE_MODE) else it[TILE_MODE] = mode.name }
+    suspend fun setOutputMix(on: Boolean) = store.edit { it[OUTPUT_MIX] = on }
     suspend fun setConsentExplained() = store.edit { it[CONSENT_EXPLAINED] = true }
     suspend fun linkApp(pkg: String) = store.edit { it[LINKED_APPS] = (it[LINKED_APPS] ?: emptySet()) + pkg }
     suspend fun unlinkApp(pkg: String) = store.edit { it[LINKED_APPS] = (it[LINKED_APPS] ?: emptySet()) - pkg }
@@ -84,6 +88,7 @@ class SettingsRepository @Inject constructor(@ApplicationContext context: Contex
         val LINKED_APPS = stringSetPreferencesKey("linked_apps")
         val TILE_MODE = stringPreferencesKey("tile_mode")
         val CONSENT_EXPLAINED = booleanPreferencesKey("consent_explained")
+        val OUTPUT_MIX = booleanPreferencesKey("output_mix")
     }
 }
 

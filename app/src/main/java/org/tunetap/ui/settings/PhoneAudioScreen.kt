@@ -47,6 +47,7 @@ fun PhoneAudioRoute(onBack: () -> Unit, vm: PhoneAudioViewModel = hiltViewModel(
     val skipped by vm.skipped.collectAsStateWithLifecycle()
     val busy by vm.busy.collectAsStateWithLifecycle()
     val note by vm.note.collectAsStateWithLifecycle()
+    val outputMix by vm.outputMix.collectAsStateWithLifecycle()
     LifecycleResumeEffect(Unit) {
         vm.refresh()
         onPauseOrDispose { }
@@ -55,8 +56,20 @@ fun PhoneAudioRoute(onBack: () -> Unit, vm: PhoneAudioViewModel = hiltViewModel(
     val t = TuneTap.type
 
     SettingsPage(onBack, title = "Phone audio") {
-        Status(skipped)
+        Status(skipped, outputMix)
         Spacer(Modifier.height(40.dp))
+
+        Section("NO PROMPT, NO SETUP · EXPERIMENTAL", null) {
+            ToggleRow(
+                title = "Listen without screen casting",
+                note = if (skipped) "Not needed: the prompt is already skipped, so TuneTap uses the full-quality route."
+                else "Reads what the phone plays through Android's audio visualizer instead. Nothing to set up and " +
+                    "no prompt, but it's rougher and may miss some apps; Auto falls back to the mic if it hears nothing.",
+                checked = outputMix,
+                enabled = !skipped,
+                onChange = vm::setOutputMix,
+            )
+        }
 
         Section("WHY IT ASKS", null) {
             Text(
@@ -121,13 +134,17 @@ fun PhoneAudioRoute(onBack: () -> Unit, vm: PhoneAudioViewModel = hiltViewModel(
 }
 
 @Composable
-private fun Status(skipped: Boolean) {
+private fun Status(skipped: Boolean, outputMix: Boolean) {
     val c = TuneTap.colors
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(12.dp).clip(CircleShape).background(if (skipped) c.signalInk else c.line))
+        Box(Modifier.size(12.dp).clip(CircleShape).background(if (skipped || outputMix) c.signalInk else c.line))
         Spacer(Modifier.width(12.dp))
         Text(
-            if (skipped) "No prompt. Phone audio starts straight away." else "Asks every time you listen to phone audio.",
+            when {
+                skipped -> "No prompt. Phone audio starts straight away."
+                outputMix -> "No prompt, using the experimental route."
+                else -> "Asks every time you listen to phone audio."
+            },
             style = TuneTap.type.bodyStrong, color = c.text,
         )
     }

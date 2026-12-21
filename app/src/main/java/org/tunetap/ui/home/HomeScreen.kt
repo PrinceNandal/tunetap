@@ -6,6 +6,7 @@ import android.app.StatusBarManager
 import android.content.ComponentName
 import android.graphics.drawable.Icon
 import org.tunetap.R
+import org.tunetap.access.PhoneAudioAccess
 import org.tunetap.service.RecognitionTileService
 import android.content.Context
 import android.content.Intent
@@ -94,6 +95,7 @@ fun HomeRoute(
     val modes by vm.modes.collectAsStateWithLifecycle()
     val promptSkipped by vm.promptSkipped.collectAsStateWithLifecycle()
     val consentExplained by vm.consentExplained.collectAsStateWithLifecycle()
+    val outputMix by vm.outputMix.collectAsStateWithLifecycle()
     var showConsentNote by rememberSaveable { mutableStateOf(false) }
     LifecycleResumeEffect(Unit) {
         vm.refreshAccess()
@@ -129,6 +131,8 @@ fun HomeRoute(
         if (vm.isBusy) return
         when {
             !mode.needsProjection -> RecognitionService.start(context, mode)
+            // Experimental output mix: no consent token needed at all.
+            vm.phoneRoute() == PhoneAudioAccess.Route.OUTPUT_MIX -> RecognitionService.start(context, mode)
             // First time: say why Android is about to talk about the screen.
             !promptSkipped && !consentExplained -> showConsentNote = true
             else -> consentLauncher.launch(RecognitionService.consentIntent(context))
@@ -156,7 +160,7 @@ fun HomeRoute(
         levels = levels,
         mode = mode,
         modes = modes,
-        promptSkipped = promptSkipped,
+        promptSkipped = promptSkipped || outputMix,
         provider = provider,
         showAddTile = !tileAdded && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU,
         onAddTile = { requestAddTile(context, vm::markTileAdded) },

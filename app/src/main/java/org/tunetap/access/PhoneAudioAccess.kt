@@ -44,6 +44,18 @@ class PhoneAudioAccess @Inject constructor(@ApplicationContext private val conte
         }.getOrDefault(false)
     }
 
+    /**
+     * How the next phone-audio listen gets its sound: [Route.OUTPUT_MIX] (experimental,
+     * never prompts) only when the real capture would still prompt.
+     */
+    enum class Route { OUTPUT_MIX, PROJECTION_SILENT, PROJECTION_PROMPT }
+
+    fun route(outputMixOn: Boolean): Route = when {
+        promptSkipped() -> Route.PROJECTION_SILENT
+        outputMixOn -> Route.OUTPUT_MIX
+        else -> Route.PROJECTION_PROMPT
+    }
+
     /** Starts following Shizuku's state; call when a screen that shows it opens. */
     fun watchShizuku() {
         if (!listening) {

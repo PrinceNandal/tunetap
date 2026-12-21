@@ -55,6 +55,13 @@ class HomeViewModel @Inject constructor(
     val consentExplained: StateFlow<Boolean> = settings.settings.map { it.consentExplained }
         .stateIn(viewModelScope, SharingStarted.Eagerly, true)
 
+    /** Experimental no-prompt phone audio is on. */
+    val outputMix: StateFlow<Boolean> = settings.settings.map { it.outputMix }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    /** How the next phone-audio listen gets its sound. */
+    fun phoneRoute(): PhoneAudioAccess.Route = access.route(outputMix.value)
+
     fun refreshAccess() { _promptSkipped.value = access.promptSkipped() }
     fun markConsentExplained() { viewModelScope.launch { settings.setConsentExplained() } }
 

@@ -41,6 +41,7 @@ class ListenActivity : ComponentActivity() {
 
     /** Show the one-time "Android will say share your screen" note before its prompt. */
     private var explainFirst = false
+    private var route = PhoneAudioAccess.Route.PROJECTION_PROMPT
 
     private var mode: ListenMode = ListenMode.AUTO
 
@@ -78,7 +79,8 @@ class ListenActivity : ComponentActivity() {
             val s = settings.current()
             val wanted = s.tileMode ?: s.lastMode
             mode = if (wanted == ListenMode.HUM && !recognition.humAvailable(s)) ListenMode.AUTO else wanted
-            explainFirst = !s.consentExplained && !access.promptSkipped()
+            route = access.route(s.outputMix)
+            explainFirst = !s.consentExplained && route == PhoneAudioAccess.Route.PROJECTION_PROMPT
             if (has(Manifest.permission.RECORD_AUDIO)) {
                 begin()
             } else {
@@ -92,7 +94,10 @@ class ListenActivity : ComponentActivity() {
     }
 
     private fun begin() {
-        if (mode.needsProjection && explainFirst) {
+        if (mode.needsProjection && route == PhoneAudioAccess.Route.OUTPUT_MIX) {
+            RecognitionService.start(this, mode)
+            finish()
+        } else if (mode.needsProjection && explainFirst) {
             setContent {
                 TuneTapTheme {
                     ConsentNoteSheet(

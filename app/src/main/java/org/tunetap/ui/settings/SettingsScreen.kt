@@ -131,10 +131,17 @@ fun SettingsRoute(
 
         Section("PHONE AUDIO", "To hear other apps, Android makes TuneTap ask as if it were sharing the screen. Only the sound is used.") {
             LinkRow(
-                title = if (promptSkipped) "Prompt skipped" else "Skip the screen-share prompt",
-                note = if (promptSkipped) "Phone audio starts straight away. The sharing chip still shows while it listens."
-                else "A one-time setup, with Shizuku or a computer.",
-                accent = promptSkipped,
+                title = when {
+                    promptSkipped -> "Prompt skipped"
+                    prefs.outputMix -> "No prompt (experimental)"
+                    else -> "Skip the screen-share prompt"
+                },
+                note = when {
+                    promptSkipped -> "Phone audio starts straight away. The sharing chip still shows while it listens."
+                    prefs.outputMix -> "Listening through the audio visualizer instead of screen casting."
+                    else -> "Try the experimental no-prompt mode, or a one-time setup with Shizuku or a computer."
+                },
+                accent = promptSkipped || prefs.outputMix,
                 onClick = onPhoneAudio,
             )
         }

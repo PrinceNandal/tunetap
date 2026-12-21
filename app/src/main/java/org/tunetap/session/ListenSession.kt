@@ -14,6 +14,9 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.tunetap.audio.AudioClip
 import org.tunetap.audio.LiveRecording
+import org.tunetap.audio.OutputMixSource
+import org.tunetap.audio.OutputMixUnavailableException
+import org.tunetap.data.SettingsRepository
 import org.tunetap.audio.CaptureUnavailableException
 import org.tunetap.audio.MicSource
 import org.tunetap.audio.MicUnavailableException
@@ -61,6 +64,8 @@ class ListenSession @Inject constructor(
     @ApplicationScope private val scope: CoroutineScope,
     private val mic: MicSource,
     private val recognition: RecognitionRepository,
+    private val outputMix: OutputMixSource,
+    private val settings: SettingsRepository,
 ) {
     private val _state = MutableStateFlow<ListenState>(ListenState.Idle)
     val state: StateFlow<ListenState> = _state.asStateFlow()
@@ -97,12 +102,21 @@ class ListenSession @Inject constructor(
         var fellBack = false
 
         var take = if (source == ListenMode.PHONE_AUDIO) {
-            if (projection == null) return fail(RecognitionError.ProjectionDenied, mode)
             try {
-                record(mode, source, fellBack) { total, live, onLevel ->
-                    PlaybackCaptureSource(projection).record(total, live, onLevel)
+                when {
+                    projection != null -> record(mode, source, fellBack) { total, live, onLevel ->
+                        PlaybackCaptureSource(projection).record(total, live, onLevel)
+                    }
+                    // No consent token: the experimental output-mix route, if it's switched on.
+                    settings.current().outputMix -> record(mode, source, fellBack) { total, live, onLevel ->
+                        outputMix.record(total, live, onLevel)
+                    }.also { Log.i(TAG, "phone audio via output mix") }
+                    else -> return fail(RecognitionError.ProjectionDenied, mode)
                 }
             } catch (e: CaptureUnavailableException) {
+                null
+            } catch (e: OutputMixUnavailableException) {
+                Log.w(TAG, "output mix unavailable", e)
                 null
             }
         } else {

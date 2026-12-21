@@ -8,10 +8,22 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import org.tunetap.access.PhoneAudioAccess
+import org.tunetap.data.SettingsRepository
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import javax.inject.Inject
 
 @HiltViewModel
-class PhoneAudioViewModel @Inject constructor(private val access: PhoneAudioAccess) : ViewModel() {
+class PhoneAudioViewModel @Inject constructor(
+    private val access: PhoneAudioAccess,
+    private val settings: SettingsRepository,
+) : ViewModel() {
+    val outputMix: StateFlow<Boolean> = settings.settings.map { it.outputMix }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    fun setOutputMix(on: Boolean) { viewModelScope.launch { settings.setOutputMix(on) } }
+
     val shizuku: StateFlow<PhoneAudioAccess.ShizukuState> = access.shizuku
 
     private val _skipped = MutableStateFlow(access.promptSkipped())
