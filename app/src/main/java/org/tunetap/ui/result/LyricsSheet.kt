@@ -1,6 +1,22 @@
 package org.tunetap.ui.result
 
 import android.content.Intent
+import android.os.Build
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import coil3.compose.AsyncImage
 import android.net.Uri
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
@@ -96,13 +112,14 @@ fun LyricsSheet(song: Song, onDismiss: () -> Unit, vm: LyricsViewModel = hiltVie
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         dragHandle = null,
     ) {
-        Column(Modifier.fillMaxWidth().fillMaxHeight(0.92f).artGlow(tint).navigationBarsPadding()) {
+        Box(Modifier.fillMaxWidth().fillMaxHeight(0.92f)) {
+        Backdrop(song.artworkUrl, tint)
+        Column(Modifier.fillMaxSize().navigationBarsPadding()) {
             Box(
                 Modifier.align(Alignment.CenterHorizontally).padding(top = 12.dp, bottom = 16.dp).size(36.dp, 4.dp)
                     .clip(RoundedCornerShape(2.dp)).background(c.text.copy(alpha = 0.18f)),
             )
             Header(song, live = (lyrics as? Lyrics.Found)?.synced != null && isLive(song))
-            Spacer(Modifier.height(8.dp))
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when (val l = lyrics) {
                     null -> Note("Finding the words…", null)
@@ -116,12 +133,47 @@ fun LyricsSheet(song: Song, onDismiss: () -> Unit, vm: LyricsViewModel = hiltVie
             }
             Text(
                 "Lyrics from LRCLIB",
-                style = TuneTap.type.small, color = c.textMuted,
-                modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
+                style = TuneTap.type.small, color = c.textMuted.copy(alpha = 0.7f),
+                modifier = Modifier.align(Alignment.CenterHorizontally).padding(vertical = 12.dp),
             )
+        }
         }
     }
 }
+
+/**
+ * The cover, blurred far past recognition and dimmed, so the lyrics sit on
+ * the song's own colours. Blur needs Android 12; before that, the glow.
+ */
+@Composable
+private fun Backdrop(url: String?, tint: androidx.compose.ui.graphics.Color?) {
+    val c = TuneTap.colors
+    if (url != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        AsyncImage(
+            model = url,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize().graphicsLayer { scaleX = 1.4f; scaleY = 1.4f }.blur(90.dp),
+        )
+        Box(Modifier.fillMaxSize().background(c.surface.copy(alpha = if (c.isDark) 0.62f else 0.7f)))
+    } else {
+        Box(Modifier.fillMaxSize().artGlow(tint))
+    }
+}
+
+/** Lines fade out at the top and bottom edges instead of being cut off. */
+private fun Modifier.fadeEdges(top: Float = 0.06f, bottom: Float = 0.16f) = this
+    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+    .drawWithContent {
+        drawContent()
+        drawRect(
+            Brush.verticalGradient(
+                0f to Color.Transparent, top to Color.Black,
+                1f - bottom to Color.Black, 1f to Color.Transparent,
+            ),
+            blendMode = BlendMode.DstIn,
+        )
+    }
 
 /** The song was heard recently enough that it's plausibly still playing. */
 private fun isLive(song: Song): Boolean {
@@ -133,10 +185,14 @@ private fun isLive(song: Song): Boolean {
 private fun Header(song: Song, live: Boolean) {
     val c = TuneTap.colors
     Row(Modifier.padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically) {
-        Artwork(song.artworkUrl, Modifier.size(48.dp))
+        Artwork(song.artworkUrl, Modifier.size(56.dp).shadow(16.dp, RoundedCornerShape(16.dp)))
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Text(song.title, style = TuneTap.type.bodyStrong, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                song.title, style = TuneTap.type.title.copy(fontSize = 22.sp, lineHeight = 24.sp),
+                color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(2.dp))
             Text(song.artist, style = TuneTap.type.small, color = c.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (live) {
@@ -152,7 +208,8 @@ private fun Header(song: Song, live: Boolean) {
     }
 }
 
-private val lineStyle @Composable get() = TuneTap.type.title.copy(fontSize = 27.sp, lineHeight = 31.sp)
+/** Display face, but a size down from headlines and with room between lines. */
+private val lineStyle @Composable get() = TuneTap.type.title.copy(fontSize = 26.sp, lineHeight = 32.sp, letterSpacing = 0.sp)
 
 /** Timed lines that follow the song. Lines already sung dim; the current one is lit. */
 @Composable
@@ -173,32 +230,53 @@ private fun Synced(lines: List<LyricLine>, song: Song) {
     }
     LazyColumn(
         state = list,
-        contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 320.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        modifier = Modifier.fillMaxSize().fadeEdges(),
+        contentPadding = PaddingValues(start = 24.dp, end = 32.dp, top = 24.dp, bottom = 320.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
         itemsIndexed(lines) { i, line ->
-            val color by animateColorAsState(
-                when {
-                    i == current -> c.text
-                    i < current -> c.textMuted.copy(alpha = 0.45f)
-                    else -> c.textMuted
-                },
-                tween(300), label = "line",
+            val target = when {
+                i == current -> 1f
+                i < current -> 0.28f
+                else -> 0.5f
+            }
+            val alpha by animateFloatAsState(target, tween(350), label = "alpha")
+            val scale by animateFloatAsState(
+                if (i == current) 1f else 0.94f,
+                spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessLow),
+                label = "scale",
             )
-            Text(line.text.ifBlank { "♪" }, style = lineStyle, color = color)
+            Text(
+                line.text.ifBlank { "♪" },
+                style = if (line.text.isBlank()) lineStyle.copy(fontSize = 20.sp) else lineStyle,
+                color = c.text,
+                modifier = Modifier.graphicsLayer {
+                    this.alpha = alpha
+                    scaleX = scale; scaleY = scale
+                    transformOrigin = TransformOrigin(0f, 0.5f)
+                },
+            )
         }
     }
 }
 
+/** Untimed lyrics, set as verses with air between them. */
 @Composable
 private fun Plain(text: String) {
-    Text(
-        text,
-        style = lineStyle.copy(fontSize = 22.sp, lineHeight = 30.sp),
-        color = TuneTap.colors.text,
-        modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 8.dp)
-            .padding(bottom = 40.dp),
-    )
+    val verses = remember(text) { text.trim().split(Regex("""\n\s*\n""")).map { it.trim() }.filter { it.isNotEmpty() } }
+    LazyColumn(
+        modifier = Modifier.fillMaxSize().fadeEdges(),
+        contentPadding = PaddingValues(start = 24.dp, end = 32.dp, top = 24.dp, bottom = 96.dp),
+        verticalArrangement = Arrangement.spacedBy(30.dp),
+    ) {
+        itemsIndexed(verses) { _, verse ->
+            Text(
+                verse,
+                style = lineStyle.copy(fontSize = 22.sp, lineHeight = 31.sp),
+                color = TuneTap.colors.text.copy(alpha = 0.92f),
+            )
+        }
+    }
 }
 
 @Composable
