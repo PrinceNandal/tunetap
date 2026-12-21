@@ -8,7 +8,7 @@ Find out what song is playing on your Android phone. TuneTap can listen in three
 
 It starts from a Quick Settings tile or a home-screen widget, stops as soon as the song is known (often in 3–4 seconds), and opens the result straight in your music app. [BitChord](https://github.com/kushagrasinghx/BitChord) is the default; you can link any other app.
 
-> **Status:** all 7 stages are built: keyless recognition (Shazam, with AudD and ACRCloud as options), phone-audio, mic and hum listening, the Quick Settings tile, opening results in BitChord or any linked app, history, settings and a widget. Every change is listed in the [changelog](CHANGELOG.md), and each feature and bug has an [issue](../../issues) saying what was built, what was verified on a device and what's still to check.
+> **Status:** all 7 stages are built: keyless recognition (Shazam, with AudD and ACRCloud as options), phone-audio, mic and hum listening, the Quick Settings tile, opening results in BitChord or any linked app, history, settings and a widget. Every change is listed in the [changelog](CHANGELOG.md), and each feature and bug has an [issue](../../issues) saying what was built, what was verified on a device and what's still to check. The [project board](https://github.com/users/PrinceNandal/projects/1) shows where each one stands: Todo, In progress, To verify or Done.
 
 ## Setup
 

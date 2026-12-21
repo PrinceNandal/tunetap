@@ -1,6 +1,6 @@
 # Changelog
 
-Every change to TuneTap, newest first. Each entry links the commit and the issue it belongs to. Open issues are listed under [Not done yet](#not-done-yet).
+Every change to TuneTap, newest first. Each entry links the commit and the issue it belongs to. Open issues are listed under [Not done yet](#not-done-yet), and the [project board](https://github.com/users/PrinceNandal/projects/1) shows the status of every issue.
 
 ## 2026-12-21
 
