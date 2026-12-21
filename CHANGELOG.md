@@ -65,7 +65,7 @@ Every change to TuneTap, newest first. Each entry links the commit and the issue
 | Question | Finding | Issue |
 |---|---|---|
 | Does TuneTap use too much battery? | 43 mAh (1.7%), mostly screen-on during testing; no background work. The one waste (widget redraws) is fixed | #26 |
-| Why does the tile sometimes take ~5 s? | Only right after a force-stop: Android waits before rebinding the tile. 0.15 s warm, 0.78 s cold | #27 |
+| Why does the tile sometimes take ~5 s? | Measured ~5 s after a force-stop (Android's rebind delay), 0.15 s warm, 0.78 s cold. The user still sees the delay, so the work continues in #28 | #27 |
 | Can the no-screen-sharing route hear more than ~53% of the audio? | Tried lowering the Visualizer's latency and filling gaps: neither helped, both removed | #17 |
 
 ## Not done yet
@@ -81,3 +81,4 @@ Every change to TuneTap, newest first. Each entry links the commit and the issue
 | #15 Quiet music mistaken for silence | Verify at low volume |
 | #16 Speaker music not heard without screen sharing | Verify the fix, or explain the limit in the app |
 | #21 Lyrics stay in time | Verify every criterion on device |
+| #28 Quick Settings tap starts at once | Reproduce the user's case and fix it (planned 2026-12-22) |
