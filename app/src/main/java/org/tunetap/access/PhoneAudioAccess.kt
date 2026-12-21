@@ -56,7 +56,15 @@ class PhoneAudioAccess @Inject constructor(@ApplicationContext private val conte
     }
 
     fun refreshShizuku() {
-        _shizuku.value = when {
+        _shizuku.value = runCatching { shizukuState() }.getOrDefault(ShizukuState.NOT_RUNNING)
+    }
+
+    /** Shizuku said no before and won't ask again; it has to be allowed from Shizuku's app. */
+    fun shizukuDeniedForGood(): Boolean =
+        runCatching { Shizuku.pingBinder() && Shizuku.shouldShowRequestPermissionRationale() }.getOrDefault(false)
+
+    private fun shizukuState(): ShizukuState {
+        return when {
             !installed(SHIZUKU_PACKAGE) -> ShizukuState.NOT_INSTALLED
             !Shizuku.pingBinder() || Shizuku.isPreV11() -> ShizukuState.NOT_RUNNING
             Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED -> ShizukuState.NEEDS_PERMISSION
@@ -66,8 +74,10 @@ class PhoneAudioAccess @Inject constructor(@ApplicationContext private val conte
 
     /** Shows Shizuku's own "Allow TuneTap?" dialog. */
     fun requestShizukuPermission() {
-        if (Shizuku.pingBinder() && !Shizuku.shouldShowRequestPermissionRationale()) Shizuku.requestPermission(REQUEST_CODE)
-        else refreshShizuku()
+        runCatching {
+            if (Shizuku.pingBinder() && !Shizuku.shouldShowRequestPermissionRationale()) Shizuku.requestPermission(REQUEST_CODE)
+        }
+        refreshShizuku()
     }
 
     /**

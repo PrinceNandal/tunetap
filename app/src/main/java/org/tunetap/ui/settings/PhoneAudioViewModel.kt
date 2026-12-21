@@ -29,7 +29,12 @@ class PhoneAudioViewModel @Inject constructor(private val access: PhoneAudioAcce
         _skipped.value = access.promptSkipped()
     }
 
-    fun allowInShizuku() = access.requestShizukuPermission()
+    fun allowInShizuku() {
+        if (access.shizukuDeniedForGood()) {
+            _note.value = "Shizuku was told no before. Open Shizuku, find TuneTap under its app list, and allow it."
+        }
+        access.requestShizukuPermission()
+    }
 
     fun setSkipped(skip: Boolean) {
         if (_busy.value) return

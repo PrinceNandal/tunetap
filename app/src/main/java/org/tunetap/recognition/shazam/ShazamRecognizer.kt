@@ -17,6 +17,7 @@ import org.tunetap.recognition.Provider
 import org.tunetap.recognition.RecognitionError
 import org.tunetap.recognition.RecognitionResult
 import org.tunetap.recognition.Song
+import org.tunetap.recognition.await
 import org.tunetap.recognition.SongRecognizer
 import org.tunetap.recognition.arr
 import org.tunetap.recognition.obj
@@ -71,7 +72,7 @@ class ShazamRecognizer(
             .build()
         try {
             withContext(Dispatchers.IO) {
-                http.newCall(request).execute().use { response ->
+                http.newCall(request).await().use { response ->
                     when {
                         response.code == 429 -> RecognitionResult.Failure(RecognitionError.QuotaExceeded(provider))
                         !response.isSuccessful -> RecognitionResult.Failure(RecognitionError.Server(provider, "HTTP ${response.code}"))

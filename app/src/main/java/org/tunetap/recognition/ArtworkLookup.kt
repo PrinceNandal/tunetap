@@ -26,7 +26,7 @@ class ArtworkLookup @Inject constructor(
                     .addQueryParameter("entity", "song")
                     .addQueryParameter("limit", "1")
                     .build()
-                http.newCall(Request.Builder().url(url).build()).execute().use { r ->
+                http.newCall(Request.Builder().url(url).build()).await().use { r ->
                     if (!r.isSuccessful) return@use null
                     json.parseToJsonElement(r.body.string()).arr("results").firstObj()
                         .str("artworkUrl100")?.replace("100x100bb", "600x600bb")

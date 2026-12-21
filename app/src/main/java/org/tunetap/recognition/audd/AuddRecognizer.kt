@@ -15,6 +15,7 @@ import org.tunetap.recognition.Provider
 import org.tunetap.recognition.RecognitionError
 import org.tunetap.recognition.RecognitionResult
 import org.tunetap.recognition.Song
+import org.tunetap.recognition.await
 import org.tunetap.recognition.SongRecognizer
 import org.tunetap.recognition.arr
 import org.tunetap.recognition.firstObj
@@ -50,7 +51,7 @@ class AuddRecognizer(
             .addFormDataPart("file", "sample.wav", wav.asRequestBody("audio/wav".toMediaType()))
             .build()
         try {
-            http.newCall(Request.Builder().url(endpoint).post(body).build()).execute().use { response ->
+            http.newCall(Request.Builder().url(endpoint).post(body).build()).await().use { response ->
                 val text = response.body.string()
                 if (!response.isSuccessful) {
                     return@withContext RecognitionResult.Failure(RecognitionError.Server(provider, "HTTP ${response.code}"))
