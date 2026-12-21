@@ -237,12 +237,13 @@ private fun Synced(lines: List<LyricLine>, song: Song) {
         itemsIndexed(lines) { i, line ->
             val target = when {
                 i == current -> 1f
-                i < current -> 0.28f
-                else -> 0.5f
+                i < current -> 0.2f
+                i == current + 1 -> 0.42f
+                else -> 0.3f
             }
             val alpha by animateFloatAsState(target, tween(350), label = "alpha")
             val scale by animateFloatAsState(
-                if (i == current) 1f else 0.94f,
+                if (i == current) 1f else 0.9f,
                 spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessLow),
                 label = "scale",
             )
