@@ -34,10 +34,15 @@ fun copyFor(
     return when (state) {
         ListenState.Idle -> idleCopy(mode, promptSkipped)
         is ListenState.Listening -> StateCopy(
-            eyebrow = if (state.fellBack) "SWITCHED TO MIC" else "LISTENING · ${state.source.label().uppercase()}",
+            eyebrow = when {
+                state.mode == ListenMode.AUTO && state.source == ListenMode.AROUND_ME -> "AUTO · AROUND YOU"
+                state.mode == ListenMode.AUTO -> "AUTO · THIS PHONE"
+                else -> "LISTENING · ${state.source.label().uppercase()}"
+            },
             headline = "",
             body = when {
-                state.fellBack -> "Phone audio came through silent, so TuneTap is listening through the mic. Turn the sound up on the speaker."
+                state.fellBack -> "Nothing's playing on this phone, so TuneTap is listening around you."
+                state.mode == ListenMode.AUTO -> "Checking this phone first. If it's quiet, TuneTap listens around you instead."
                 state.source == ListenMode.PHONE_AUDIO -> "Hearing this phone's sound directly. Keep it playing; volume and earphones don't matter."
                 state.source == ListenMode.HUM -> "Keep going. The chorus usually works best."
                 else -> "Keep the phone close to the sound."

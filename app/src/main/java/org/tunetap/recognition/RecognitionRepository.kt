@@ -67,6 +67,8 @@ class RecognitionRepository @Inject constructor(
 
     private suspend fun identify(clip: AudioClip, mode: ListenMode, candidates: List<SongRecognizer>): RecognitionResult {
         if (!isOnline()) return RecognitionResult.Failure(RecognitionError.NoInternet)
+        // The clip ends now; a match's track offset (at the clip's start) is pinned to this moment.
+        val clipEndedAt = System.currentTimeMillis()
         val file = withContext(Dispatchers.IO) {
             WavEncoder.write(clip, File.createTempFile(TEMP_PREFIX, ".wav", context.cacheDir))
         }
@@ -85,11 +87,11 @@ class RecognitionRepository @Inject constructor(
         } finally {
             withContext(NonCancellable + Dispatchers.IO) { file.delete() }
         }
-        if (result is RecognitionResult.Match && result.song.artworkUrl == null) {
-            val art = artwork.find(result.song)
-            if (art != null) return RecognitionResult.Match(result.song.copy(artworkUrl = art))
-        }
-        return result
+        if (result !is RecognitionResult.Match) return result
+        var song = result.song
+        song.trackOffsetMs?.let { song = song.copy(trackOffsetMs = it + clip.durationMs, offsetAt = clipEndedAt) }
+        if (song.artworkUrl == null) artwork.find(song)?.let { song = song.copy(artworkUrl = it) }
+        return RecognitionResult.Match(song)
     }
 
     /** Removes clips left behind if the process died mid-request. */

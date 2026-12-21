@@ -22,6 +22,8 @@ import org.tunetap.recognition.SongRecognizer
 import org.tunetap.recognition.arr
 import org.tunetap.recognition.obj
 import org.tunetap.recognition.str
+import org.tunetap.recognition.firstObj
+import org.tunetap.recognition.num
 import java.io.File
 import java.io.IOException
 import java.nio.ByteBuffer
@@ -104,6 +106,8 @@ class ShazamRecognizer(
                 artworkUrl = images.str("coverarthq") ?: images.str("coverart"),
                 isrc = track.str("isrc"),
                 provider = provider,
+                // Where the clip's start sits in the track; anchored to a time by the caller.
+                trackOffsetMs = root.arr("matches").firstObj().num("offset")?.let { (it * 1000).toLong() },
             ),
         )
     }

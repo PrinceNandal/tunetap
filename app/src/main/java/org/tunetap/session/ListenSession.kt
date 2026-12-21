@@ -132,13 +132,16 @@ class ListenSession @Inject constructor(
             if (mode != ListenMode.AUTO) return fail(RecognitionError.CaptureBlocked, mode)
             source = ListenMode.AROUND_ME
             fellBack = true
-            resetMeter()
             clip = null
         }
 
         if (clip == null) {
+            // Auto keeps one countdown: the mic gets what's left of it (with
+            // enough to match), so the switch doesn't restart the clock.
+            val used = if (fellBack) take?.usedMs ?: 0L else 0L
+            val micMs = if (fellBack) maxOf(durationFor(source) - used, MIN_FALLBACK_MS) else durationFor(source)
             take = try {
-                record(mode, source, fellBack) { total, live, onLevel -> mic.record(total, live, onLevel) }
+                record(mode, source, fellBack, recordMs = micMs, offsetMs = used) { total, live, onLevel -> mic.record(total, live, onLevel) }
             } catch (e: MicUnavailableException) {
                 return fail(RecognitionError.MicUnavailable, mode)
             } catch (e: SecurityException) {
@@ -158,20 +161,24 @@ class ListenSession @Inject constructor(
     }
 
     /** A finished recording, plus the song if an early try already found it. */
-    private class Take(val clip: AudioClip, val early: Song?)
+    private class Take(val clip: AudioClip, val early: Song?, val usedMs: Long)
 
     private suspend fun record(
         mode: ListenMode,
         source: ListenMode,
         fellBack: Boolean,
         firstTryMs: Long = FIRST_TRY_MS,
+        recordMs: Long = durationFor(source),
+        /** Time already counted down before this recording (Auto's phone part). */
+        offsetMs: Long = 0,
         recorder: suspend (Long, LiveRecording, (Float) -> Unit) -> AudioClip,
     ): Take = coroutineScope {
-        val total = durationFor(source)
+        val total = recordMs
+        val shownTotal = offsetMs + total
         val live = LiveRecording()
         var elapsed = 0L
         var early: Song? = null
-        _state.value = ListenState.Listening(mode, source, 0, total, fellBack)
+        _state.value = ListenState.Listening(mode, source, offsetMs, shownTotal, fellBack)
         val tries = launch {
             early = tryEarly(live, source, firstTryMs)
             if (early != null) live.stop()
@@ -179,11 +186,11 @@ class ListenSession @Inject constructor(
         val clip = recorder(total, live) { level ->
             elapsed += 50
             _levels.update { it.drop(1) + level }
-            _state.value = ListenState.Listening(mode, source, elapsed.coerceAtMost(total), total, fellBack)
+            _state.value = ListenState.Listening(mode, source, offsetMs + elapsed.coerceAtMost(total), shownTotal, fellBack)
         }
         // Recording ran to the end without a hit: the full clip gets the final, fallback-enabled try.
         if (early == null) tries.cancelAndJoin()
-        Take(clip, early)
+        Take(clip, early, elapsed)
     }
 
     /**
@@ -269,6 +276,8 @@ class ListenSession @Inject constructor(
         private const val FIRST_TRY_MS = 3_000L
         /** The output mix hears about half the sound, so it needs a longer first clip. */
         private const val OUTPUT_MIX_FIRST_TRY_MS = 4_500L
+        /** The least the mic gets after Auto switches to it, even if that stretches the countdown. */
+        private const val MIN_FALLBACK_MS = 6_000L
         /** When to check whether phone audio is plain silence. */
         private const val SILENCE_CHECK_MS = 1_500L
         /** Early tries start this far apart, counted start to start. */

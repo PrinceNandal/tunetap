@@ -78,6 +78,7 @@ fun ResultSheet(
     open: OpenViewModel = hiltViewModel(),
 ) {
     val c = TuneTap.colors
+    var showLyrics by remember { mutableStateOf(false) }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -95,8 +96,9 @@ fun ResultSheet(
             if (result == OpenResult.Opened || result == OpenResult.OpenedWithCopy) onDismiss()
             result.message(target)?.let { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
         }
-        ResultContent(song, heardVia, fellBack, heardAt, default, targets.others(default), launch)
+        ResultContent(song, heardVia, fellBack, heardAt, default, targets.others(default), launch, onLyrics = { showLyrics = true })
     }
+    if (showLyrics) LyricsSheet(song, onDismiss = { showLyrics = false })
 }
 
 @Composable
@@ -108,6 +110,7 @@ private fun ResultContent(
     default: OpenTarget,
     others: List<OpenTarget>,
     onOpen: (OpenTarget) -> Unit,
+    onLyrics: () -> Unit,
 ) {
     val c = TuneTap.colors
     val t = TuneTap.type
@@ -164,7 +167,7 @@ private fun ResultContent(
                 copied = true
             }
             SheetAction("Share", Icons.Rounded.IosShare, Modifier.weight(1f)) { share(context, song) }
-            SheetAction("Lyrics", Icons.Rounded.Lyrics, Modifier.weight(1f)) { lyrics(context, song) }
+            SheetAction("Lyrics", Icons.Rounded.Lyrics, Modifier.weight(1f)) { onLyrics() }
         }
         Spacer(Modifier.height(16.dp))
         Text(
@@ -231,13 +234,6 @@ private fun Placeholder(modifier: Modifier) {
 private fun copy(context: Context, text: String) {
     context.getSystemService(ClipboardManager::class.java)
         ?.setPrimaryClip(ClipData.newPlainText("Song", text))
-}
-
-private fun lyrics(context: Context, song: Song) {
-    val url = "https://www.google.com/search?q=" + android.net.Uri.encode("${song.title} ${song.artist} lyrics")
-    runCatching {
-        context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-    }
 }
 
 /**

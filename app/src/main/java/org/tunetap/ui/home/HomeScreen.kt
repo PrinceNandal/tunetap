@@ -358,7 +358,8 @@ private fun TopBar(
 /** Stable key per screen state, so the headline animates on meaning, not on every tick. */
 private fun ListenState.key(mode: ListenMode): String = when (this) {
     ListenState.Idle -> "idle-$mode"
-    is ListenState.Listening -> "listening-$source"
+    // Auto is one listen even when it switches source, so it keeps one key.
+    is ListenState.Listening -> if (this.mode == ListenMode.AUTO) "listening-auto" else "listening-$source"
     is ListenState.Identifying -> "identifying"
     is ListenState.Found -> "found"
     is ListenState.Failed -> "failed-${error::class.simpleName}"

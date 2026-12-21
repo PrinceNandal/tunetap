@@ -31,7 +31,20 @@ data class Song(
     /** 0..100 where the provider gives one. */
     val score: Int? = null,
     val provider: Provider,
+    /**
+     * Where in the track the music was at [offsetAt] (wall-clock ms), when the
+     * provider says where the clip matched. Lets lyrics follow along live.
+     */
+    val trackOffsetMs: Long? = null,
+    val offsetAt: Long? = null,
 ) {
+    /** Where the song should be now, if it's still playing from where it was heard. */
+    fun positionNow(now: Long = System.currentTimeMillis()): Long? {
+        val offset = trackOffsetMs ?: return null
+        val at = offsetAt ?: return null
+        return offset + (now - at)
+    }
+
     val searchQuery: String get() = "$title $artist"
     val displayLine: String get() = "$title — $artist"
 }
