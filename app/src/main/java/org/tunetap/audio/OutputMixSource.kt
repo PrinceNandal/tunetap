@@ -8,6 +8,10 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Inject
+import android.content.Context
+import android.media.AudioAttributes
+import android.media.AudioManager
+import dagger.hilt.android.qualifiers.ApplicationContext
 
 class OutputMixUnavailableException(cause: Throwable? = null) : Exception("Can't read the output mix", cause)
 
@@ -26,14 +30,35 @@ class OutputMixUnavailableException(cause: Throwable? = null) : Exception("Can't
  * Limits: audio sent straight to hardware (offloaded music playback) never
  * passes the mixer and is missed.
  */
-class OutputMixSource @Inject constructor() {
+class OutputMixSource @Inject constructor(@ApplicationContext private val context: Context) {
+
+    /**
+     * The audio session of whatever media is playing, or 0 for the whole output
+     * mix. Attaching to the player's own session reaches music that bypasses
+     * the main mix, such as audio routed through the spatializer on the
+     * speaker. Android has no public getter for it, but every playback
+     * configuration's description names it.
+     */
+    private fun playingSession(): Int {
+        val am = context.getSystemService(AudioManager::class.java) ?: return 0
+        return am.activePlaybackConfigurations
+            .filter { it.audioAttributes.usage == AudioAttributes.USAGE_MEDIA || it.audioAttributes.usage == AudioAttributes.USAGE_GAME }
+            .map { it.toString() }
+            .filter { "state:started" in it }
+            .firstNotNullOfOrNull { SESSION.find(it)?.groupValues?.get(1)?.toIntOrNull()?.takeIf { id -> id > 0 } }
+            ?: 0
+    }
 
     suspend fun record(durationMs: Long, live: LiveRecording, onLevel: (Float) -> Unit): AudioClip = withContext(Dispatchers.IO) {
+        val session = playingSession()
+        Log.i("TuneTap", "output mix: listening on session $session")
         val visualizer = try {
-            Visualizer(0).apply {
+            Visualizer(session).apply {
                 enabled = false
                 captureSize = Visualizer.getCaptureSizeRange()[1]
-                scalingMode = Visualizer.SCALING_MODE_AS_PLAYED
+                // Full scale whatever the volume: 8-bit samples at a low volume
+                // leave almost no signal to fingerprint.
+                scalingMode = Visualizer.SCALING_MODE_NORMALIZED
                 enabled = true
             }
         } catch (e: Exception) {
@@ -75,6 +100,8 @@ class OutputMixSource @Inject constructor() {
         assembler.clip(written.get(), rate)
     }
 }
+
+private val SESSION = Regex("""sessionId:(\d+)""")
 
 /**
  * Lays blocks of 8-bit audio onto a timeline at the positions they were heard,

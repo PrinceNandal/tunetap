@@ -1,6 +1,24 @@
 package org.tunetap.ui.result
 
 import android.content.Intent
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material3.Icon
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import org.tunetap.recognition.ListenMode
 import android.os.Build
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -77,33 +95,32 @@ import org.tunetap.recognition.Song
 import org.tunetap.ui.theme.TuneTap
 import javax.inject.Inject
 
-@HiltViewModel
-class LyricsViewModel @Inject constructor(private val repo: LyricsRepository) : ViewModel() {
-    private val _lyrics = MutableStateFlow<Lyrics?>(null)
-    /** Null while loading. */
-    val lyrics: StateFlow<Lyrics?> = _lyrics.asStateFlow()
-    private var loaded: Song? = null
-
-    fun load(song: Song, force: Boolean = false) {
-        if (song == loaded && !force) return
-        loaded = song
-        _lyrics.value = null
-        viewModelScope.launch { _lyrics.value = repo.find(song) }
-    }
-}
-
 /**
- * Lyrics in the app, not a browser. When the song was just heard and the
- * provider said where, the lines follow it: the current one lit, the view
- * scrolling along.
+ * Lyrics in the app, not a browser. When the song is playing now, the lines
+ * follow it and stay in time by themselves (see [LyricsViewModel]); tapping
+ * a line jumps there.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun LyricsSheet(song: Song, onDismiss: () -> Unit, vm: LyricsViewModel = hiltViewModel(key = "lyrics-${song.title}-${song.artist}")) {
+fun LyricsSheet(
+    song: Song,
+    heardVia: ListenMode,
+    onDismiss: () -> Unit,
+    vm: LyricsViewModel = hiltViewModel(key = "lyrics-${song.title}-${song.artist}-${song.offsetAt}"),
+) {
     val c = TuneTap.colors
-    LaunchedEffect(song) { vm.load(song) }
+    LaunchedEffect(Unit) { vm.open(song, heardVia) }
+    DisposableEffect(Unit) {
+        vm.startWatching()
+        onDispose { vm.stop() }
+    }
+    val shown by vm.song.collectAsStateWithLifecycle()
+    val current = shown ?: song
     val lyrics by vm.lyrics.collectAsStateWithLifecycle()
-    val tint = rememberArtTint(song.artworkUrl)
+    val clock by vm.clock.collectAsStateWithLifecycle()
+    val status by vm.status.collectAsStateWithLifecycle()
+    val synced = (lyrics as? Lyrics.Found)?.synced
+    val tint = rememberArtTint(current.artworkUrl)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -113,30 +130,84 @@ fun LyricsSheet(song: Song, onDismiss: () -> Unit, vm: LyricsViewModel = hiltVie
         dragHandle = null,
     ) {
         Box(Modifier.fillMaxWidth().fillMaxHeight(0.92f)) {
-        Backdrop(song.artworkUrl, tint)
-        Column(Modifier.fillMaxSize().navigationBarsPadding()) {
-            Box(
-                Modifier.align(Alignment.CenterHorizontally).padding(top = 12.dp, bottom = 16.dp).size(36.dp, 4.dp)
-                    .clip(RoundedCornerShape(2.dp)).background(c.text.copy(alpha = 0.18f)),
-            )
-            Header(song, live = (lyrics as? Lyrics.Found)?.synced != null && isLive(song))
-            Box(Modifier.weight(1f).fillMaxWidth()) {
-                when (val l = lyrics) {
-                    null -> Note("Finding the words…", null)
-                    is Lyrics.Found -> if (l.synced != null && isLive(song)) Synced(l.synced, song) else Plain(l.plain)
-                    Lyrics.Instrumental -> Note("Instrumental", "No words to this one. Just listen.")
-                    Lyrics.NotFound -> Note("No lyrics yet", "LRCLIB doesn't have this one.") { WebSearch(song) }
-                    Lyrics.Offline -> Note("No internet", "Lyrics need a connection.") {
-                        Action("Try again") { vm.load(song, force = true) }
+            Crossfade(current.artworkUrl, animationSpec = tween(600), label = "backdrop") { url -> Backdrop(url, tint) }
+            Column(Modifier.fillMaxSize().navigationBarsPadding()) {
+                Box(
+                    Modifier.align(Alignment.CenterHorizontally).padding(top = 12.dp, bottom = 16.dp).size(36.dp, 4.dp)
+                        .clip(RoundedCornerShape(2.dp)).background(c.text.copy(alpha = 0.18f)),
+                )
+                Header(current, badge = if (synced == null) null else clock?.let { if (it.paused) Badge.PAUSED else Badge.LIVE })
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    when (val l = lyrics) {
+                        null -> Note("Finding the words…", null)
+                        is Lyrics.Found -> {
+                            val clk = clock
+                            if (l.synced != null && clk != null) Synced(l.synced, clk, onTap = vm::jumpTo) else Plain(l.plain)
+                        }
+                        Lyrics.Instrumental -> Note("Instrumental", "No words to this one. Just listen.")
+                        Lyrics.NotFound -> Note("No lyrics yet", "LRCLIB doesn't have this one.") { WebSearch(current) }
+                        Lyrics.Offline -> Note("No internet", "Lyrics need a connection.") {
+                            Action("Try again") { vm.load(force = true) }
+                        }
                     }
                 }
+                Footer(
+                    canSync = synced != null,
+                    live = clock != null,
+                    onPhone = vm.onPhone,
+                    status = status,
+                    onSync = vm::sync,
+                )
             }
-            Text(
-                "Lyrics from LRCLIB",
-                style = TuneTap.type.small, color = c.textMuted.copy(alpha = 0.7f),
-                modifier = Modifier.align(Alignment.CenterHorizontally).padding(vertical = 12.dp),
-            )
         }
+    }
+}
+
+private enum class Badge { LIVE, PAUSED }
+
+/**
+ * Credit on the left; on the right, the sync control, saying what it does:
+ * follow what's playing, re-check the timing, or that it's listening now.
+ */
+@Composable
+private fun Footer(canSync: Boolean, live: Boolean, onPhone: Boolean, status: SyncStatus, onSync: () -> Unit) {
+    val c = TuneTap.colors
+    Row(
+        Modifier.fillMaxWidth().padding(start = 24.dp, end = 16.dp, top = 8.dp, bottom = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            if (live) "Tap a line to jump there" else "Lyrics from LRCLIB",
+            style = TuneTap.type.small, color = c.textMuted.copy(alpha = 0.75f),
+            modifier = Modifier.weight(1f),
+        )
+        if (!canSync) return@Row
+        val label = when (status) {
+            SyncStatus.Listening -> if (onPhone) "Syncing…" else "Listening…"
+            SyncStatus.Failed -> "Couldn't hear it"
+            SyncStatus.Idle -> if (live) "Re-sync" else "Sync to what's playing"
+        }
+        val busy = status == SyncStatus.Listening
+        val pulse by rememberInfiniteTransition(label = "pulse").animateFloat(
+            0.35f, 1f, infiniteRepeatable(tween(700), RepeatMode.Reverse), label = "pulse",
+        )
+        Row(
+            Modifier.clip(RoundedCornerShape(50))
+                .background(if (status == SyncStatus.Failed) c.alert.copy(alpha = 0.18f) else c.text.copy(alpha = 0.1f))
+                .clickable(enabled = !busy, onClick = onSync)
+                .padding(horizontal = 14.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                if (onPhone) Icons.Rounded.Sync else Icons.Rounded.Mic,
+                contentDescription = null,
+                tint = if (busy) c.signalInk.copy(alpha = pulse) else c.text,
+                modifier = Modifier.size(16.dp),
+            )
+            Spacer(Modifier.width(8.dp))
+            AnimatedContent(label, transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(150)) }, label = "sync") { text ->
+                Text(text, style = TuneTap.type.small, color = if (status == SyncStatus.Failed) c.alert else c.text)
+            }
         }
     }
 }
@@ -175,14 +246,8 @@ private fun Modifier.fadeEdges(top: Float = 0.06f, bottom: Float = 0.16f) = this
         )
     }
 
-/** The song was heard recently enough that it's plausibly still playing. */
-private fun isLive(song: Song): Boolean {
-    val pos = song.positionNow() ?: return false
-    return pos in 0..(song.durationMs ?: 8 * 60_000L)
-}
-
 @Composable
-private fun Header(song: Song, live: Boolean) {
+private fun Header(song: Song, badge: Badge?) {
     val c = TuneTap.colors
     Row(Modifier.padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically) {
         Artwork(song.artworkUrl, Modifier.size(56.dp).shadow(16.dp, RoundedCornerShape(16.dp)))
@@ -195,14 +260,23 @@ private fun Header(song: Song, live: Boolean) {
             Spacer(Modifier.height(2.dp))
             Text(song.artist, style = TuneTap.type.small, color = c.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        if (live) {
+        if (badge != null) {
+            val on = badge == Badge.LIVE
+            val bg by animateColorAsState(if (on) c.signal else c.text.copy(alpha = 0.14f), label = "badge")
             Row(
-                Modifier.clip(RoundedCornerShape(50)).background(c.signal).padding(horizontal = 10.dp, vertical = 5.dp),
+                Modifier.clip(RoundedCornerShape(50)).background(bg).padding(horizontal = 10.dp, vertical = 5.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(Modifier.size(6.dp).clip(CircleShape).background(c.onSignal))
+                if (on) {
+                    Box(Modifier.size(6.dp).clip(CircleShape).background(c.onSignal))
+                } else {
+                    // Pause glyph: two short bars.
+                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        repeat(2) { Box(Modifier.size(2.dp, 7.dp).background(c.text)) }
+                    }
+                }
                 Spacer(Modifier.width(6.dp))
-                Text("LIVE", style = TuneTap.type.eyebrow, color = c.onSignal)
+                Text(badge.name, style = TuneTap.type.eyebrow, color = if (on) c.onSignal else c.text)
             }
         }
     }
@@ -213,7 +287,7 @@ private val lineStyle @Composable get() = TuneTap.type.title.copy(fontSize = 26.
 
 /** Timed lines that follow the song. Lines already sung dim; the current one is lit. */
 @Composable
-private fun Synced(lines: List<LyricLine>, song: Song) {
+private fun Synced(lines: List<LyricLine>, clock: LyricsClock, onTap: (LyricLine) -> Unit) {
     val c = TuneTap.colors
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
@@ -222,11 +296,14 @@ private fun Synced(lines: List<LyricLine>, song: Song) {
             now = System.currentTimeMillis()
         }
     }
-    val current = LyricsRepository.currentLine(lines, song.positionNow(now) ?: 0)
+    val current = LyricsRepository.currentLine(lines, clock.position(now))
     val list = rememberLazyListState()
-    LaunchedEffect(current) {
-        // Keep the current line a little below the top, unless the reader is scrolling.
-        if (current >= 0 && !list.isScrollInProgress) list.animateScrollToItem(maxOf(0, current - 1))
+    val haptics = LocalHapticFeedback.current
+    val scrolling = list.isScrollInProgress
+    LaunchedEffect(current, scrolling) {
+        // Keep the current line a little below the top; let the reader scroll
+        // freely, and pick the song back up when they let go.
+        if (current >= 0 && !scrolling) list.animateScrollToItem(maxOf(0, current - 1))
     }
     LazyColumn(
         state = list,
@@ -251,11 +328,16 @@ private fun Synced(lines: List<LyricLine>, song: Song) {
                 line.text.ifBlank { "♪" },
                 style = if (line.text.isBlank()) lineStyle.copy(fontSize = 20.sp) else lineStyle,
                 color = c.text,
-                modifier = Modifier.graphicsLayer {
-                    this.alpha = alpha
-                    scaleX = scale; scaleY = scale
-                    transformOrigin = TransformOrigin(0f, 0.5f)
-                },
+                modifier = Modifier
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onTap(line)
+                    }
+                    .graphicsLayer {
+                        this.alpha = alpha
+                        scaleX = scale; scaleY = scale
+                        transformOrigin = TransformOrigin(0f, 0.5f)
+                    },
             )
         }
     }

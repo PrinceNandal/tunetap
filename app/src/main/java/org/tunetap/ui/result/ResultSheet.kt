@@ -98,7 +98,9 @@ fun ResultSheet(
         }
         ResultContent(song, heardVia, fellBack, heardAt, default, targets.others(default), launch, onLyrics = { showLyrics = true })
     }
-    if (showLyrics) LyricsSheet(song, onDismiss = { showLyrics = false })
+    if (showLyrics) {
+        LyricsSheet(song, heardVia = if (fellBack) ListenMode.AROUND_ME else heardVia, onDismiss = { showLyrics = false })
+    }
 }
 
 @Composable
