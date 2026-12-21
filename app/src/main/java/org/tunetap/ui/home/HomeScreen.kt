@@ -17,6 +17,7 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -53,6 +54,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import org.tunetap.data.history.HistoryEntry
+import org.tunetap.ui.result.artGlow
+import org.tunetap.ui.result.rememberArtTint
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -102,6 +107,8 @@ fun HomeRoute(
         onPauseOrDispose { }
     }
     val sheetOpen by vm.sheetOpen.collectAsStateWithLifecycle()
+    val recent by vm.recent.collectAsStateWithLifecycle()
+    var openEntry by remember { mutableStateOf<HistoryEntry?>(null) }
     val tileAdded by vm.tileAdded.collectAsStateWithLifecycle()
 
     // A new match: open the default app straight away if asked to, else show the sheet.
@@ -180,7 +187,13 @@ fun HomeRoute(
             }
         },
         onOpenResult = vm::openSheet,
+        recent = recent,
+        onOpenRecent = { openEntry = it },
     )
+
+    openEntry?.let { e ->
+        ResultSheet(e.toSong(), e.heardMode, fellBack = false, heardAt = e.matchedAt, onDismiss = { openEntry = null })
+    }
 
     if (showConsentNote) {
         ConsentNoteSheet(
@@ -240,9 +253,14 @@ fun HomeScreen(
     onStop: () -> Unit,
     onAction: (StateAction) -> Unit,
     onOpenResult: () -> Unit,
+    recent: List<HistoryEntry> = emptyList(),
+    onOpenRecent: (HistoryEntry) -> Unit = {},
 ) {
     val c = TuneTap.colors
     val haptics = LocalHapticFeedback.current
+    val found = state as? ListenState.Found
+    val tint = rememberArtTint(found?.song?.artworkUrl)
+    val showRecent = recent.isNotEmpty() && (state is ListenState.Idle || state is ListenState.Failed)
     val busy = state is ListenState.Listening || state is ListenState.Identifying
 
     LaunchedEffect(state::class) {
@@ -257,10 +275,14 @@ fun HomeScreen(
         Modifier
             .fillMaxSize()
             .background(c.background)
+            .artGlow(tint, strength = 0.8f)
             .windowInsetsPadding(WindowInsets.safeDrawing)
             .padding(horizontal = 24.dp),
     ) {
         TopBar(provider, showAddTile, onAddTile, onOpenSettings, onOpenHistory)
+        AnimatedVisibility(showRecent, enter = fadeIn(tween(300)), exit = fadeOut(tween(150))) {
+            RecentStrip(recent, onOpen = onOpenRecent, onSeeAll = onOpenHistory, modifier = Modifier.padding(top = 20.dp))
+        }
         Spacer(Modifier.weight(1f))
 
         Headline(state, mode, provider, micPermanentlyDenied, promptSkipped, onAction, onOpenResult)

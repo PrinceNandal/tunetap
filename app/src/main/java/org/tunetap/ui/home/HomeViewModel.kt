@@ -14,6 +14,8 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import org.tunetap.access.PhoneAudioAccess
 import org.tunetap.data.SettingsRepository
+import org.tunetap.data.history.HistoryEntry
+import org.tunetap.data.history.HistoryRepository
 import org.tunetap.recognition.ListenMode
 import org.tunetap.recognition.Provider
 import org.tunetap.recognition.RecognitionError
@@ -28,7 +30,12 @@ class HomeViewModel @Inject constructor(
     private val settings: SettingsRepository,
     private val recognition: RecognitionRepository,
     private val access: PhoneAudioAccess,
+    history: HistoryRepository,
 ) : ViewModel() {
+
+    /** The last few finds, newest first, for the strip on the idle screen. */
+    val recent: StateFlow<List<HistoryEntry>> = history.entries.map { it.take(RECENT) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val state: StateFlow<ListenState> = session.state
     val levels: StateFlow<List<Float>> = session.levels
@@ -97,4 +104,8 @@ class HomeViewModel @Inject constructor(
     fun markTileAdded() { viewModelScope.launch { settings.setTileAdded(true) } }
     fun openSheet() { _sheetOpen.value = true }
     fun closeSheet() { _sheetOpen.value = false }
+
+    private companion object {
+        const val RECENT = 12
+    }
 }

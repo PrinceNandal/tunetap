@@ -1,6 +1,7 @@
 package org.tunetap.session
 
 import android.media.projection.MediaProjection
+import android.os.SystemClock
 import android.util.Log
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -108,7 +109,7 @@ class ListenSession @Inject constructor(
                         PlaybackCaptureSource(projection).record(total, live, onLevel)
                     }
                     // No consent token: the experimental output-mix route, if it's switched on.
-                    settings.current().outputMix -> record(mode, source, fellBack) { total, live, onLevel ->
+                    settings.current().outputMix -> record(mode, source, fellBack, firstTryMs = OUTPUT_MIX_FIRST_TRY_MS) { total, live, onLevel ->
                         outputMix.record(total, live, onLevel)
                     }.also { Log.i(TAG, "phone audio via output mix") }
                     else -> return fail(RecognitionError.ProjectionDenied, mode)
@@ -163,6 +164,7 @@ class ListenSession @Inject constructor(
         mode: ListenMode,
         source: ListenMode,
         fellBack: Boolean,
+        firstTryMs: Long = FIRST_TRY_MS,
         recorder: suspend (Long, LiveRecording, (Float) -> Unit) -> AudioClip,
     ): Take = coroutineScope {
         val total = durationFor(source)
@@ -171,7 +173,7 @@ class ListenSession @Inject constructor(
         var early: Song? = null
         _state.value = ListenState.Listening(mode, source, 0, total, fellBack)
         val tries = launch {
-            early = tryEarly(live, source)
+            early = tryEarly(live, source, firstTryMs)
             if (early != null) live.stop()
         }
         val clip = recorder(total, live) { level ->
@@ -189,10 +191,15 @@ class ListenSession @Inject constructor(
      * returns the first match. Also ends phone capture early when it's digital
      * silence, so Auto can switch to the mic without waiting out the clock.
      */
-    private suspend fun tryEarly(live: LiveRecording, source: ListenMode): Song? {
+    private suspend fun tryEarly(live: LiveRecording, source: ListenMode, firstTryMs: Long): Song? {
         val shazamFirst = recognition.canTryEarly(source)
-        delay(FIRST_TRY_MS)
+        val start = SystemClock.elapsedRealtime()
+        var nextAt = firstTryMs
         while (true) {
+            // Tries start on a fixed beat from the start of listening, so a slow
+            // request (Shazam often takes 2 s) doesn't push the next one back.
+            delay((nextAt - (SystemClock.elapsedRealtime() - start)).coerceAtLeast(MIN_GAP_MS))
+            nextAt += TRY_EVERY_MS
             val clip = live.snapshot() ?: return null
             val db = clip.loudnessDb()
             if (source == ListenMode.PHONE_AUDIO && db < Signal.DIGITAL_SILENCE_DB) {
@@ -202,7 +209,9 @@ class ListenSession @Inject constructor(
             }
             if (!shazamFirst) return null
             if (db >= Signal.SILENCE_DB) {
-                when (val r = recognition.recognizeEarly(clip, source)) {
+                val r = recognition.recognizeEarly(clip, source)
+                Log.i(TAG, "early try at ${clip.durationMs} ms: ${r::class.simpleName}")
+                when (r) {
                     is RecognitionResult.Match -> {
                         Log.i(TAG, "matched early, at ${clip.durationMs} ms")
                         return r.song
@@ -211,7 +220,6 @@ class ListenSession @Inject constructor(
                     is RecognitionResult.Failure -> if (r.error != RecognitionError.NothingFound) return null
                 }
             }
-            delay(RETRY_MS)
         }
     }
 
@@ -248,8 +256,12 @@ class ListenSession @Inject constructor(
 
         /** First early try once there's this much audio; Shazam often needs no more. */
         private const val FIRST_TRY_MS = 3_000L
-        /** Pause between early tries, on top of the request's own time. */
-        private const val RETRY_MS = 2_500L
+        /** The output mix hears about half the sound, so it needs a longer first clip. */
+        private const val OUTPUT_MIX_FIRST_TRY_MS = 4_500L
+        /** Early tries start this far apart, counted start to start. */
+        private const val TRY_EVERY_MS = 2_000L
+        /** Never send two tries closer than this, to stay under Shazam's rate limit. */
+        private const val MIN_GAP_MS = 500L
         private const val TAG = "TuneTap"
 
         fun durationFor(source: ListenMode): Long = when (source) {

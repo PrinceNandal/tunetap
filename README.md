@@ -92,7 +92,7 @@ The setting survives updates and reboots, and is cleared when you uninstall. The
 
 ### No prompt and no setup (experimental)
 
-**Settings → Phone audio → Listen without screen casting** skips screen casting entirely. TuneTap reads what the phone is playing through Android's audio visualizer (`Visualizer` on session 0), which needs only the microphone permission. The visualizer hands out short 8-bit snapshots rather than a continuous stream, so TuneTap places each one at the moment it arrived and leaves gaps where it heard nothing. On a Pixel 11 Pro (Android 17) that covers about half the sound. Shazam still matches, but in about 7 seconds instead of about 3. In testing it matched 4 songs out of 6 over Bluetooth earphones; both misses happened while the music player had stalled. If it hears nothing, Auto falls back to the mic. Other phones may limit the visualizer differently.
+**Settings → Phone audio → Listen without screen casting** skips screen casting entirely. TuneTap reads what the phone is playing through Android's audio visualizer (`Visualizer` on session 0), which needs only the microphone permission. The visualizer hands out short 8-bit snapshots rather than a continuous stream, so TuneTap places each one at the moment it arrived and leaves gaps where it heard nothing. On a Pixel 11 Pro (Android 17) that covers about half the sound. Shazam still matches, but in about 7 seconds instead of about 3 (measured before early tries moved to a fixed 2-second beat, which should bring this down). In testing it matched 4 songs out of 6 over Bluetooth earphones; both misses happened while the music player had stalled. If it hears nothing, Auto falls back to the mic. Other phones may limit the visualizer differently.
 
 ## Privacy
 

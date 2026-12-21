@@ -64,7 +64,7 @@ fun PhoneAudioRoute(onBack: () -> Unit, vm: PhoneAudioViewModel = hiltViewModel(
                 title = "Listen without screen casting",
                 note = if (skipped) "Not needed: the prompt is already skipped, so TuneTap uses the full-quality route."
                 else "Reads what the phone plays through Android's audio visualizer instead. Nothing to set up and " +
-                    "no prompt, but it only catches about half the sound, so a match takes around 7 seconds. " +
+                    "no prompt, but it only catches about half the sound, so a match takes a few seconds longer. " +
                     "Auto falls back to the mic if it hears nothing.",
                 checked = outputMix,
                 enabled = !skipped,

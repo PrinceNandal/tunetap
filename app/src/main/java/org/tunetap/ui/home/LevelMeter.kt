@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 import kotlin.math.max
+import kotlin.math.sin
 
 enum class MeterPhase { Idle, Live, Working }
 
@@ -40,6 +41,14 @@ fun LevelMeter(
         animationSpec = infiniteRepeatable(tween(1100, easing = LinearEasing), RepeatMode.Restart),
         label = "sweep",
     )
+    // At rest the bars breathe: a slow, low wave rolling right, so the screen
+    // looks ready rather than switched off.
+    val breath by rememberInfiniteTransition(label = "breath").animateFloat(
+        initialValue = 0f,
+        targetValue = (2 * Math.PI).toFloat(),
+        animationSpec = infiniteRepeatable(tween(4200, easing = LinearEasing), RepeatMode.Restart),
+        label = "breath",
+    )
     Canvas(modifier) {
         val n = levels.size
         if (n == 0) return@Canvas
@@ -49,7 +58,10 @@ fun LevelMeter(
         val mid = size.height / 2
         levels.forEachIndexed { i, raw ->
             val x = i * (barW + gap)
-            val level = if (phase == MeterPhase.Idle) 0f else raw
+            val level = if (phase == MeterPhase.Idle) {
+                val wave = sin(i.toFloat() / n * 2.4f * Math.PI.toFloat() - breath)
+                0.05f + 0.07f * (0.5f + 0.5f * wave)
+            } else raw
             val h = max(minH, level * size.height)
             val color = when (phase) {
                 MeterPhase.Idle -> rest
