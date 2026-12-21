@@ -6,6 +6,19 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.ui.graphics.Color
+import org.tunetap.recognition.ListenMode
+import org.tunetap.ui.result.artGlow
+import org.tunetap.ui.result.rememberArtTint
+import org.tunetap.ui.settings.PageTopBar
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -77,6 +90,7 @@ fun HistoryRoute(onBack: () -> Unit, vm: HistoryViewModel = hiltViewModel()) {
         removed = removed,
         onBack = onBack,
         onQuery = vm::setQuery,
+        onSource = vm::setSource,
         onOpen = { open = it },
         onDelete = vm::delete,
         onUndo = vm::undo,
@@ -117,6 +131,7 @@ fun HistoryScreen(
     removed: HistoryEntry?,
     onBack: () -> Unit,
     onQuery: (String) -> Unit,
+    onSource: (ListenMode?) -> Unit,
     onOpen: (HistoryEntry) -> Unit,
     onDelete: (HistoryEntry) -> Unit,
     onUndo: () -> Unit,
@@ -124,53 +139,17 @@ fun HistoryScreen(
     onTurnOn: () -> Unit,
 ) {
     val c = TuneTap.colors
-    val t = TuneTap.type
-    Box(Modifier.fillMaxSize().background(c.background).windowInsetsPadding(WindowInsets.safeDrawing)) {
+    val list = rememberLazyListState()
+    val collapsed by remember { derivedStateOf { list.firstVisibleItemIndex > 0 } }
+    val tint = rememberArtTint(ui.latestArt)
+    Box(Modifier.fillMaxSize().background(c.background).artGlow(tint, strength = 0.55f).windowInsetsPadding(WindowInsets.safeDrawing)) {
         Column(Modifier.fillMaxSize()) {
-            Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = c.text)
-                }
-                Spacer(Modifier.weight(1f))
+            PageTopBar("History", collapsed, onBack) {
                 if (ui.total > 0) {
-                    TextButton(onClick = onClear) { Text("Clear all", style = t.small, color = c.textMuted) }
+                    TextButton(onClick = onClear) { Text("Clear all", style = TuneTap.type.small, color = c.textMuted) }
                 }
             }
-            Column(Modifier.padding(horizontal = 24.dp)) {
-                Spacer(Modifier.height(16.dp))
-                Text(
-                    when (ui.total) { 0 -> "NOTHING SAVED"; 1 -> "1 SONG"; else -> "${ui.total} SONGS" },
-                    style = t.eyebrow, color = c.textMuted,
-                )
-                Spacer(Modifier.height(4.dp))
-                Text("History", style = t.headline, color = c.text)
-                if (!keepHistory) {
-                    Spacer(Modifier.height(12.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Saving is off. ", style = t.small, color = c.textMuted)
-                        Text(
-                            "Turn on",
-                            style = t.small, color = c.signalInk,
-                            modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable(onClick = onTurnOn).padding(4.dp),
-                        )
-                    }
-                }
-                if (ui.total > 0) {
-                    Spacer(Modifier.height(24.dp))
-                    SearchField(ui.query, onQuery)
-                }
-            }
-            Spacer(Modifier.height(8.dp))
-
-            when {
-                !ui.loaded -> Unit
-                ui.total == 0 -> Empty(
-                    "Songs you find\nshow up here.",
-                    "They're kept on this phone only: title, artist and cover, never the audio.",
-                )
-                ui.entries.isEmpty() -> Empty("No match for\n“${ui.query.trim()}”.", "Search looks at titles, artists and albums.")
-                else -> EntryList(ui.entries, onOpen, onDelete)
-            }
+            HistoryList(ui, list, collapsed, keepHistory, onQuery, onSource, onOpen, onDelete, onTurnOn)
         }
 
         AnimatedVisibility(
@@ -180,6 +159,118 @@ fun HistoryScreen(
             modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(16.dp),
         ) {
             UndoBar(removed?.title.orEmpty(), onUndo)
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun HistoryList(
+    ui: HistoryUi,
+    list: LazyListState,
+    stuck: Boolean,
+    keepHistory: Boolean,
+    onQuery: (String) -> Unit,
+    onSource: (ListenMode?) -> Unit,
+    onOpen: (HistoryEntry) -> Unit,
+    onDelete: (HistoryEntry) -> Unit,
+    onTurnOn: () -> Unit,
+) {
+    val c = TuneTap.colors
+    val t = TuneTap.type
+    val now = remember { System.currentTimeMillis() }
+    val groups = remember(ui.entries) { ui.entries.groupBy { dayLabel(it.matchedAt, now) } }
+    LazyColumn(
+        Modifier.fillMaxSize().imePadding(),
+        state = list,
+        contentPadding = PaddingValues(bottom = 96.dp),
+    ) {
+        item(key = "header") {
+            Column(Modifier.padding(horizontal = 24.dp).padding(top = 12.dp, bottom = 20.dp)) {
+                Text("History", style = t.headline, color = c.text)
+                Spacer(Modifier.height(10.dp))
+                Text(stats(ui), style = t.small, color = c.textMuted)
+                if (!keepHistory) {
+                    Spacer(Modifier.height(10.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Saving is off. ", style = t.small, color = c.textMuted)
+                        Text(
+                            "Turn on",
+                            style = t.small, color = c.signalInk,
+                            modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable(onClick = onTurnOn).padding(4.dp),
+                        )
+                    }
+                }
+            }
+        }
+        if (ui.total > 0) {
+            stickyHeader(key = "search") {
+                Column(Modifier.fillMaxWidth().background(if (stuck) c.background else Color.Transparent).padding(horizontal = 24.dp).padding(top = 4.dp, bottom = 8.dp)) {
+                    SearchField(ui.query, onQuery)
+                    if (ui.sources.isNotEmpty()) {
+                        Spacer(Modifier.height(10.dp))
+                        SourceFilter(ui.sources, ui.source, onSource)
+                    }
+                }
+            }
+        }
+        when {
+            !ui.loaded -> Unit
+            ui.total == 0 -> item(key = "empty") {
+                Empty("Songs you find\nshow up here.", "They're kept on this phone only: title, artist and cover, never the audio.")
+            }
+            ui.entries.isEmpty() -> item(key = "none") {
+                Empty(
+                    if (ui.query.isBlank()) "Nothing heard\nthat way yet." else "No match for\n“${ui.query.trim()}”.",
+                    "Search looks at titles, artists and albums.",
+                )
+            }
+            else -> groups.forEach { (day, entries) ->
+                item(key = "day-$day") {
+                    Row(
+                        Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 20.dp, bottom = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(day, style = t.eyebrow, color = c.textMuted)
+                        Spacer(Modifier.width(10.dp))
+                        Text("${entries.size}", style = t.eyebrow, color = c.textMuted.copy(alpha = 0.5f))
+                    }
+                }
+                items(entries, key = { it.id }) { e ->
+                    SwipeToDelete(onDelete = { onDelete(e) }, modifier = Modifier.animateItem()) {
+                        EntryRow(e, onClick = { onOpen(e) })
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun stats(ui: HistoryUi): String = when (ui.total) {
+    0 -> "Nothing saved yet"
+    else -> listOfNotNull(
+        if (ui.total == 1) "1 song" else "${ui.total} songs",
+        if (ui.artists == 1) "1 artist" else "${ui.artists} artists",
+        ui.thisWeek.takeIf { it in 1 until ui.total }?.let { "$it this week" },
+    ).joinToString("  ·  ")
+}
+
+@Composable
+private fun SourceFilter(sources: List<ListenMode>, selected: ListenMode?, onSelect: (ListenMode?) -> Unit) {
+    val c = TuneTap.colors
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        (listOf<ListenMode?>(null) + sources).forEach { mode ->
+            val on = mode == selected
+            Text(
+                mode?.label() ?: "All",
+                style = TuneTap.type.small,
+                color = if (on) c.onSignal else c.text,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .then(if (on) Modifier.background(c.signal) else Modifier.border(1.dp, c.line, RoundedCornerShape(50)))
+                    .clickable { onSelect(mode) }
+                    .padding(horizontal = 14.dp, vertical = 7.dp),
+            )
         }
     }
 }
@@ -213,30 +304,6 @@ private fun SearchField(query: String, onQuery: (String) -> Unit) {
     }
 }
 
-@Composable
-private fun EntryList(entries: List<HistoryEntry>, onOpen: (HistoryEntry) -> Unit, onDelete: (HistoryEntry) -> Unit) {
-    val now = remember { System.currentTimeMillis() }
-    val groups = remember(entries) { entries.groupBy { dayLabel(it.matchedAt, now) } }
-    LazyColumn(
-        Modifier.fillMaxSize().imePadding(),
-        contentPadding = PaddingValues(bottom = 96.dp),
-    ) {
-        groups.forEach { (day, list) ->
-            item(key = "day-$day") {
-                Text(
-                    day, style = TuneTap.type.eyebrow, color = TuneTap.colors.textMuted,
-                    modifier = Modifier.padding(start = 24.dp, top = 24.dp, bottom = 8.dp),
-                )
-            }
-            items(list, key = { it.id }) { e ->
-                SwipeToDelete(onDelete = { onDelete(e) }, modifier = Modifier.animateItem()) {
-                    EntryRow(e, onClick = { onOpen(e) })
-                }
-            }
-        }
-    }
-}
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SwipeToDelete(onDelete: () -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
@@ -248,14 +315,21 @@ private fun SwipeToDelete(onDelete: () -> Unit, modifier: Modifier = Modifier, c
         enableDismissFromStartToEnd = false,
         onDismiss = { if (it == SwipeToDismissBoxValue.EndToStart) onDelete() },
         backgroundContent = {
-            Box(
-                Modifier.fillMaxSize().background(c.alert).padding(end = 28.dp),
-                contentAlignment = Alignment.CenterEnd,
+            // Only while swiping: the rows are see-through so the page's glow shows.
+            if (state.dismissDirection == SwipeToDismissBoxValue.EndToStart) Row(
+                Modifier.fillMaxSize().background(c.alert).padding(end = 24.dp),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
+                Icon(Icons.Rounded.DeleteOutline, contentDescription = null, tint = c.background, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(8.dp))
                 Text("Delete", style = TuneTap.type.bodyStrong, color = c.background)
             }
         },
-    ) { content() }
+    ) {
+        val swiping = state.dismissDirection == SwipeToDismissBoxValue.EndToStart
+        Box(Modifier.background(if (swiping) c.background else Color.Transparent)) { content() }
+    }
 }
 
 @Composable
@@ -264,13 +338,12 @@ private fun EntryRow(e: HistoryEntry, onClick: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
-            .background(c.background)
             .clickable(onClick = onClick)
             .padding(horizontal = 24.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Artwork(e.artworkUrl, Modifier.size(52.dp))
+        Artwork(e.artworkUrl, Modifier.size(56.dp))
         Column(Modifier.weight(1f)) {
             Text(e.title, style = TuneTap.type.bodyStrong, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(

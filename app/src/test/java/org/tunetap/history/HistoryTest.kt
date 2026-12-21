@@ -36,6 +36,9 @@ class HistoryTest {
         private var nextId = 1L
         override fun all(): Flow<List<HistoryEntry>> = rows.map { r -> r.sortedByDescending { it.matchedAt } }
         override suspend fun latest() = rows.value.maxByOrNull { it.matchedAt }
+        override suspend fun findSince(title: String, artist: String, since: Long) = rows.value
+            .filter { it.matchedAt >= since && it.title.equals(title, true) && it.artist.equals(artist, true) }
+            .maxByOrNull { it.matchedAt }
         override fun latestFlow(): Flow<HistoryEntry?> = rows.map { r -> r.maxByOrNull { it.matchedAt } }
         override fun count(): Flow<Int> = rows.map { it.size }
         override suspend fun insert(entry: HistoryEntry): Long {
@@ -70,8 +73,17 @@ class HistoryTest {
         val repo = HistoryRepository(dao)
         repo.add(faded, ListenMode.PHONE_AUDIO, now = 1_000)
         repo.add(lights, ListenMode.AROUND_ME, now = 2_000)
-        repo.add(faded, ListenMode.PHONE_AUDIO, now = 3_000)
-        assertEquals(3, dao.rows.value.size)
+        assertEquals(2, dao.rows.value.size)
+    }
+
+    @Test fun repeatWithAnotherSongBetweenStillMovesUp() = runBlocking {
+        val dao = FakeDao()
+        val repo = HistoryRepository(dao)
+        repo.add(faded, ListenMode.PHONE_AUDIO, now = 1_000)
+        repo.add(lights, ListenMode.PHONE_AUDIO, now = 2_000)
+        repo.add(faded.copy(title = "FADED"), ListenMode.PHONE_AUDIO, now = 3_000)
+        assertEquals(2, dao.rows.value.size)
+        assertEquals("Faded", dao.rows.value.maxByOrNull { it.matchedAt }!!.title)
     }
 
     @Test fun entryRoundTripsToSong() {

@@ -59,30 +59,29 @@ fun PhoneAudioRoute(onBack: () -> Unit, vm: PhoneAudioViewModel = hiltViewModel(
         Status(skipped, outputMix)
         Spacer(Modifier.height(40.dp))
 
-        Section("NO PROMPT, NO SETUP · EXPERIMENTAL", null) {
+        Section("THE DEFAULT", null) {
             ToggleRow(
-                title = "Listen without screen casting",
-                note = if (skipped) "Not needed: the prompt is already skipped, so TuneTap uses the full-quality route."
-                else "Reads what the phone plays through Android's audio visualizer instead. Nothing to set up and " +
-                    "no prompt, but it only catches about half the sound, so a match takes a few seconds longer. " +
-                    "Auto falls back to the mic if it hears nothing.",
+                title = "Listen without screen sharing",
+                note = if (skipped) "Not needed: you've allowed screen casting once and for all, so TuneTap uses that full-quality route."
+                else "Hears the phone's sound directly, with nothing to allow. It catches about half the sound, so a match " +
+                    "takes a few seconds longer. If it hears nothing, Auto switches to the mic.",
                 checked = outputMix,
                 enabled = !skipped,
                 onChange = vm::setOutputMix,
             )
         }
 
-        Section("WHY IT ASKS", null) {
+        Section("FULL QUALITY · OPTIONAL", null) {
             Text(
-                "Android has one way for an app to hear what other apps play: screen casting. Its permission covers " +
-                    "the screen and the sound together, so the prompt says \"share your screen\" even though TuneTap only " +
-                    "takes the sound, for a few seconds, and keeps none of it.",
+                "Android's official way to hear other apps is screen casting. It gets every bit of the sound, so matches " +
+                    "come faster, but Android asks each time as if you were sharing your screen. TuneTap only ever takes " +
+                    "the sound, for a few seconds, and keeps none of it.",
                 style = t.body, color = c.textMuted,
             )
             Spacer(Modifier.height(10.dp))
             Text(
-                "You can allow it once and for all. Android then skips the prompt; the casting chip in the status bar " +
-                    "still shows while TuneTap listens, so you always know.",
+                "Allow it once below and Android stops asking. The casting chip in the status bar still shows while " +
+                    "TuneTap listens, so you always know.",
                 style = t.body, color = c.textMuted,
             )
         }
@@ -123,14 +122,6 @@ fun PhoneAudioRoute(onBack: () -> Unit, vm: PhoneAudioViewModel = hiltViewModel(
             Spacer(Modifier.height(10.dp))
             Text("To bring the prompt back: adb shell appops reset ${context.packageName}", style = t.small, color = c.textMuted)
         }
-
-        Section("OR LEAVE IT", null) {
-            Text(
-                "The prompt only appears for Auto and Phone audio. Around me listens through the mic and never asks, " +
-                    "but it can't hear what's playing in your earphones.",
-                style = t.body, color = c.textMuted,
-            )
-        }
     }
 }
 
@@ -143,7 +134,7 @@ private fun Status(skipped: Boolean, outputMix: Boolean) {
         Text(
             when {
                 skipped -> "No prompt. Phone audio starts straight away."
-                outputMix -> "No prompt, using the experimental route."
+                outputMix -> "No screen sharing. Phone audio starts straight away."
                 else -> "Asks every time you listen to phone audio."
             },
             style = TuneTap.type.bodyStrong, color = c.text,

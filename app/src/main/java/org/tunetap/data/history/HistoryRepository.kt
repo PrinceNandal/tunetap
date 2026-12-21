@@ -14,14 +14,13 @@ class HistoryRepository @Inject constructor(private val dao: HistoryDao) {
 
     /**
      * Saves a match. Hearing the same song again within [REPEAT_WINDOW_MS]
-     * (say, two tries at one reel) moves the old entry up instead of adding another.
+     * (say, a few tries at one reel, with a stray remix in between) moves the
+     * earlier entry up instead of adding another.
      */
     suspend fun add(song: Song, heardVia: ListenMode, now: Long = System.currentTimeMillis()) {
-        val last = dao.latest()
-        if (last != null && now - last.matchedAt < REPEAT_WINDOW_MS &&
-            last.title.equals(song.title, true) && last.artist.equals(song.artist, true)
-        ) {
-            dao.touch(last.id, now)
+        val earlier = dao.findSince(song.title, song.artist, now - REPEAT_WINDOW_MS)
+        if (earlier != null) {
+            dao.touch(earlier.id, now)
         } else {
             dao.insert(HistoryEntry.of(song, heardVia, now))
         }

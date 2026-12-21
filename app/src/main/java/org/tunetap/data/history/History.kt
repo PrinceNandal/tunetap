@@ -58,6 +58,12 @@ interface HistoryDao {
     @Query("SELECT * FROM history ORDER BY matchedAt DESC LIMIT 1")
     suspend fun latest(): HistoryEntry?
 
+    @Query(
+        "SELECT * FROM history WHERE matchedAt >= :since AND title = :title COLLATE NOCASE " +
+            "AND artist = :artist COLLATE NOCASE ORDER BY matchedAt DESC LIMIT 1",
+    )
+    suspend fun findSince(title: String, artist: String, since: Long): HistoryEntry?
+
     @Query("SELECT * FROM history ORDER BY matchedAt DESC LIMIT 1")
     fun latestFlow(): Flow<HistoryEntry?>
 

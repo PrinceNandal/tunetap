@@ -16,13 +16,20 @@ import kotlinx.coroutines.launch
 import org.tunetap.data.SettingsRepository
 import org.tunetap.data.history.HistoryEntry
 import org.tunetap.data.history.HistoryRepository
+import org.tunetap.recognition.ListenMode
 import javax.inject.Inject
 
 data class HistoryUi(
     val loaded: Boolean = false,
     val total: Int = 0,
+    val artists: Int = 0,
+    val thisWeek: Int = 0,
     val query: String = "",
+    /** Where songs were heard, when there's more than one, for the filter. */
+    val sources: List<ListenMode> = emptyList(),
+    val source: ListenMode? = null,
     val entries: List<HistoryEntry> = emptyList(),
+    val latestArt: String? = null,
 )
 
 @HiltViewModel
@@ -32,16 +39,27 @@ class HistoryViewModel @Inject constructor(
 ) : ViewModel() {
 
     private val query = MutableStateFlow("")
+    private val source = MutableStateFlow<ListenMode?>(null)
 
-    val ui: StateFlow<HistoryUi> = combine(history.entries, query) { all, q ->
+    val ui: StateFlow<HistoryUi> = combine(history.entries, query, source) { all, q, src ->
         val needle = q.trim()
+        val weekAgo = System.currentTimeMillis() - 7 * 24 * 60 * 60_000L
+        val sources = all.map { it.heardMode }.distinct().sortedBy { it.ordinal }
+        val pick = src?.takeIf { it in sources && sources.size > 1 }
         HistoryUi(
             loaded = true,
             total = all.size,
+            artists = all.map { it.artist.lowercase() }.distinct().size,
+            thisWeek = all.count { it.matchedAt >= weekAgo },
             query = q,
-            entries = if (needle.isEmpty()) all else all.filter { it.matches(needle) },
+            sources = sources.takeIf { it.size > 1 }.orEmpty(),
+            source = pick,
+            entries = all.filter { (needle.isEmpty() || it.matches(needle)) && (pick == null || it.heardMode == pick) },
+            latestArt = all.firstOrNull { it.artworkUrl != null }?.artworkUrl,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HistoryUi())
+
+    fun setSource(mode: ListenMode?) { source.value = mode }
 
     val keepHistory: StateFlow<Boolean> = settings.settings.map { it.keepHistory }
         .stateIn(viewModelScope, SharingStarted.Eagerly, true)

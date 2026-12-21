@@ -47,6 +47,9 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -108,8 +111,17 @@ fun SettingsRoute(
         onPauseOrDispose { }
     }
 
-    SettingsPage(onBack) {
-        Section("IDENTIFY WITH", "Who matches the clip. If it's down or out of lookups, TuneTap tries the next one.") {
+    val summary = listOfNotNull(
+        provider?.label,
+        when {
+            promptSkipped -> "No prompt"
+            prefs.outputMix -> "No screen sharing"
+            else -> null
+        },
+        "Opens in ${default.label}",
+    ).joinToString("  ·  ")
+    SettingsPage(onBack, subtitle = summary) {
+        Section("IDENTIFY WITH", "If one is down or out of lookups, TuneTap tries the next.") {
             Card(Modifier.selectableGroup()) {
                 vm.options.forEachIndexed { i, o ->
                     if (i > 0) Divider(start = 18.dp)
@@ -129,24 +141,24 @@ fun SettingsRoute(
             )
         }
 
-        Section("PHONE AUDIO", "To hear other apps, Android makes TuneTap ask as if it were sharing the screen. Only the sound is used.") {
+        Section("PHONE AUDIO", "How TuneTap hears Reels, YouTube and anything else playing on this phone.") {
             LinkRow(
                 title = when {
-                    promptSkipped -> "Prompt skipped"
-                    prefs.outputMix -> "No prompt (experimental)"
-                    else -> "Skip the screen-share prompt"
+                    promptSkipped -> "Full quality, no prompt"
+                    prefs.outputMix -> "No screen sharing"
+                    else -> "Screen-share prompt each time"
                 },
                 note = when {
-                    promptSkipped -> "Phone audio starts straight away. The sharing chip still shows while it listens."
-                    prefs.outputMix -> "Listening through the audio visualizer instead of screen casting."
-                    else -> "Try the experimental no-prompt mode, or a one-time setup with Shizuku or a computer."
+                    promptSkipped -> "Set up once, so Android doesn't ask. The sharing chip still shows while it listens."
+                    prefs.outputMix -> "Hears the phone's sound directly. Nothing to allow, matches take a few seconds longer."
+                    else -> "Android asks before every phone-audio listen. Tap to turn on listening without screen sharing."
                 },
                 accent = promptSkipped || prefs.outputMix,
                 onClick = onPhoneAudio,
             )
         }
 
-        Section("QUICK SETTINGS TILE", "What one tap on the tile listens with.") {
+        Section("QUICK SETTINGS TILE", "What one tap on the tile listens to.") {
             Pills(
                 options = listOf<ListenMode?>(null) + tileModes,
                 selected = prefs.tileMode?.takeIf { it in tileModes },
@@ -155,7 +167,7 @@ fun SettingsRoute(
             )
         }
 
-        Section("OPEN RESULTS IN", "Where a song goes when you tap Open, or the result notification.") {
+        Section("OPEN RESULTS IN", "Where a song goes when you tap Open or the notification.") {
             Card(Modifier.selectableGroup()) {
                 targets.forEachIndexed { i, target ->
                     if (i > 0) Divider(start = 70.dp)
@@ -270,26 +282,29 @@ fun SettingsRoute(
 
 /** The page frame shared by Settings and its sub-pages: back arrow, big title, scrolling body. */
 @Composable
-fun SettingsPage(onBack: () -> Unit, title: String = "Settings", content: @Composable ColumnScope.() -> Unit) {
+fun SettingsPage(
+    onBack: () -> Unit,
+    title: String = "Settings",
+    subtitle: String? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     val c = TuneTap.colors
-    Column(
-        Modifier
-            .fillMaxSize()
-            .background(c.background)
-            .windowInsetsPadding(WindowInsets.safeDrawing)
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp),
-    ) {
-        Row(Modifier.height(56.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = c.text)
+    val scroll = rememberScrollState()
+    val density = LocalDensity.current
+    val collapsed by remember { derivedStateOf { scroll.value > with(density) { 72.dp.toPx() } } }
+    Column(Modifier.fillMaxSize().background(c.background).windowInsetsPadding(WindowInsets.safeDrawing)) {
+        PageTopBar(title, collapsed, onBack)
+        Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = 24.dp)) {
+            Spacer(Modifier.height(12.dp))
+            Text(title, style = TuneTap.type.headline, color = c.text)
+            if (subtitle != null) {
+                Spacer(Modifier.height(10.dp))
+                Text(subtitle, style = TuneTap.type.small, color = c.textMuted)
             }
+            Spacer(Modifier.height(36.dp))
+            content()
+            Spacer(Modifier.height(24.dp))
         }
-        Spacer(Modifier.height(24.dp))
-        Text(title, style = TuneTap.type.headline, color = c.text)
-        Spacer(Modifier.height(36.dp))
-        content()
-        Spacer(Modifier.height(24.dp))
     }
 }
 
