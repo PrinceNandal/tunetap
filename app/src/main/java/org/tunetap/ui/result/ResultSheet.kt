@@ -29,6 +29,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.IosShare
+import androidx.compose.material.icons.rounded.Lyrics
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
@@ -107,6 +113,8 @@ private fun ResultContent(
     val t = TuneTap.type
     val context = LocalContext.current
     val tint = rememberArtTint(song.artworkUrl)
+    var shown by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { shown = true }
     Column(
         Modifier.fillMaxWidth().artGlow(tint).padding(horizontal = 24.dp).padding(bottom = 20.dp).navigationBarsPadding(),
     ) {
@@ -125,10 +133,10 @@ private fun ResultContent(
         Row(verticalAlignment = Alignment.Bottom) {
             Artwork(
                 song.artworkUrl,
-                Modifier.size(148.dp).shadow(24.dp, RoundedCornerShape(16.dp), ambientColor = tint ?: Color.Black, spotColor = tint ?: Color.Black),
+                Modifier.size(148.dp).enter(shown, 0, fromScale = 0.9f).shadow(24.dp, RoundedCornerShape(16.dp), ambientColor = tint ?: Color.Black, spotColor = tint ?: Color.Black),
             )
             Spacer(Modifier.width(18.dp))
-            Column(Modifier.weight(1f).padding(bottom = 2.dp)) {
+            Column(Modifier.weight(1f).padding(bottom = 2.dp).enter(shown, 90)) {
                 Text(song.title, style = t.title, color = c.text, maxLines = 3, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.height(8.dp))
                 Text(song.artist, style = t.bodyStrong, color = c.text.copy(alpha = 0.82f), maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -140,11 +148,11 @@ private fun ResultContent(
             }
         }
         Spacer(Modifier.height(28.dp))
-        PrimaryOpenButton(default, onOpen = { onOpen(default) })
+        Box(Modifier.enter(shown, 160)) { PrimaryOpenButton(default, onOpen = { onOpen(default) }) }
         Spacer(Modifier.height(20.dp))
-        AlsoOpenIn(others, onOpen)
+        Box(Modifier.enter(shown, 220)) { AlsoOpenIn(others, onOpen) }
         Spacer(Modifier.height(20.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.enter(shown, 270), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             var copied by remember { mutableStateOf(false) }
             LaunchedEffect(copied) { if (copied) { delay(1600); copied = false } }
             SheetAction(
@@ -156,6 +164,7 @@ private fun ResultContent(
                 copied = true
             }
             SheetAction("Share", Icons.Rounded.IosShare, Modifier.weight(1f)) { share(context, song) }
+            SheetAction("Lyrics", Icons.Rounded.Lyrics, Modifier.weight(1f)) { lyrics(context, song) }
         }
         Spacer(Modifier.height(16.dp))
         Text(
@@ -177,11 +186,12 @@ private fun SheetAction(label: String, icon: ImageVector, modifier: Modifier, on
     OutlinedButton(
         onClick = onClick,
         modifier = modifier.height(56.dp),
+        contentPadding = PaddingValues(horizontal = 8.dp),
         shape = RoundedCornerShape(18.dp),
         border = BorderStroke(1.dp, c.line),
     ) {
         Icon(icon, contentDescription = null, tint = c.text, modifier = Modifier.size(18.dp))
-        Spacer(Modifier.width(8.dp))
+        Spacer(Modifier.width(6.dp))
         Text(label, style = TuneTap.type.bodyStrong, color = c.text)
     }
 }
@@ -221,6 +231,32 @@ private fun Placeholder(modifier: Modifier) {
 private fun copy(context: Context, text: String) {
     context.getSystemService(ClipboardManager::class.java)
         ?.setPrimaryClip(ClipData.newPlainText("Song", text))
+}
+
+private fun lyrics(context: Context, song: Song) {
+    val url = "https://www.google.com/search?q=" + android.net.Uri.encode("${song.title} ${song.artist} lyrics")
+    runCatching {
+        context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+}
+
+/**
+ * Fades and lifts an element in [delayMs] after the sheet opens, so the art
+ * lands first and the rest follows, instead of everything popping at once.
+ */
+@Composable
+private fun Modifier.enter(shown: Boolean, delayMs: Int, fromScale: Float = 1f): Modifier {
+    val p by animateFloatAsState(
+        if (shown) 1f else 0f,
+        tween(420, delayMillis = delayMs, easing = FastOutSlowInEasing),
+        label = "enter",
+    )
+    return graphicsLayer {
+        alpha = p
+        translationY = (1f - p) * 14.dp.toPx()
+        val sc = fromScale + (1f - fromScale) * p
+        scaleX = sc; scaleY = sc
+    }
 }
 
 private fun share(context: Context, song: Song) {

@@ -55,7 +55,7 @@ private suspend fun vividColor(context: Context, url: String): Color? = withCont
  * near-blacks, and returns the best one, lifted a little so it can glow.
  * Greyscale covers return a warm neutral instead of nothing.
  */
-private fun pickVivid(b: Bitmap): Color {
+internal fun pickVivid(b: Bitmap): Color {
     val hsv = FloatArray(3)
     var best = -1f
     var bestHsv: FloatArray? = null
