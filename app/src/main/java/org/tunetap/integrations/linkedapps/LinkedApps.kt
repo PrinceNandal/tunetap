@@ -2,6 +2,7 @@ package org.tunetap.integrations.linkedapps
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.graphics.drawable.Drawable
 import android.provider.MediaStore
@@ -104,15 +105,18 @@ class LinkedApps @Inject constructor(@ApplicationContext private val context: Co
 
     /** Every app with a launcher icon, music apps first, for "Link another app". */
     fun installedApps(): List<InstalledApp> {
-        val music = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_MUSIC), 0)
-            .map { it.activityInfo.packageName }.toSet() +
-            pm.queryIntentActivities(Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH), 0)
-                .map { it.activityInfo.packageName }
+        // Not "answers play-from-search": audiobook apps like Play Books do that too.
+        val musicCategory = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_MUSIC), 0)
+            .map { it.activityInfo.packageName }.toSet()
         return pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
-            .map { it.activityInfo.packageName }
-            .distinct()
-            .filter { it != context.packageName }
-            .map { InstalledApp(it, appLabel(it), it in music) }
+            .map { it.activityInfo }
+            .distinctBy { it.packageName }
+            .filter { it.packageName != context.packageName }
+            .map { info ->
+                val isMusic = info.packageName in musicCategory ||
+                    info.applicationInfo.category == ApplicationInfo.CATEGORY_AUDIO
+                InstalledApp(info.packageName, appLabel(info.packageName), isMusic)
+            }
             .sortedWith(compareBy<InstalledApp> { !it.isMusic }.thenBy { it.label.lowercase() })
     }
 

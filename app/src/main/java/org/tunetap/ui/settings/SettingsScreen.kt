@@ -1,5 +1,8 @@
 package org.tunetap.ui.settings
 
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.animation.animateColorAsState
@@ -67,8 +70,17 @@ import org.tunetap.ui.result.AppIcon
 import org.tunetap.ui.result.OpenViewModel
 import org.tunetap.ui.result.howItOpens
 import org.tunetap.ui.theme.TuneTap
+import org.tunetap.widget.TuneTapWidgetReceiver
 
 private const val SOURCE_URL = "https://github.com/PrinceNandal/tunetap"
+
+private fun canPinWidget(context: Context): Boolean =
+    context.getSystemService(AppWidgetManager::class.java)?.isRequestPinAppWidgetSupported == true
+
+private fun pinWidget(context: Context) {
+    context.getSystemService(AppWidgetManager::class.java)
+        ?.requestPinAppWidget(ComponentName(context, TuneTapWidgetReceiver::class.java), null, null)
+}
 
 @Composable
 fun SettingsRoute(
@@ -171,6 +183,17 @@ fun SettingsRoute(
                 checked = autoOpen,
                 onChange = { open.setAutoOpen(it) },
             )
+        }
+
+        if (canPinWidget(context)) {
+            Section("WIDGET", "Your last song and a Listen button, on the home screen.") {
+                LinkRow(
+                    title = "Add to home screen",
+                    note = "Android asks where to put it. You can resize it later.",
+                    accent = false,
+                    onClick = { pinWidget(context) },
+                )
+            }
         }
 
         Section("HISTORY", "Kept on this phone only: title, artist and cover, never the audio.") {
