@@ -135,7 +135,7 @@ class TuneTapWidget : GlanceAppWidget() {
             if (recent.isEmpty()) {
                 Spacer(GlanceModifier.defaultWeight())
                 Text(
-                    "Hear something you like?\nTap a button below.",
+                    "Hear something you like?\nTap Listen.",
                     style = TextStyle(color = ColorProvider(MUTED), fontSize = 14.sp),
                 )
                 Spacer(GlanceModifier.defaultWeight())
@@ -154,7 +154,7 @@ class TuneTapWidget : GlanceAppWidget() {
             state.isBusy -> statusOf(state) to LIME
             state is ListenState.Failed -> failureOf(state) to ALERT
             last != null -> "${last.title} · ${last.artist}" to PAPER
-            else -> "Hear something you like? Tap below." to MUTED
+            else -> "Hear something you like?" to MUTED
         }
         val tap = if (last != null && !state.isBusy && state !is ListenState.Failed) {
             GlanceModifier.clickable(
@@ -225,29 +225,25 @@ class TuneTapWidget : GlanceAppWidget() {
     }
 
     /**
-     * The two ways to listen, side by side: what's playing on this phone (the
-     * lime one), and the room around you. While a listen runs: one Stop.
+     * One button. Auto works out the source: what's playing on this phone,
+     * or the room through the mic if the phone is silent. While a listen
+     * runs it becomes Stop.
      */
     @Composable
     private fun RowScope.Buttons(state: ListenState, compact: Boolean = false) {
-        val h = if (compact) 44.dp else 48.dp
         val context = androidx.glance.LocalContext.current
+        val h = if (compact) 44.dp else 52.dp
         if (state.isBusy) {
             Pill(
                 "Stop", R.drawable.ic_stop, SURFACE, PAPER,
                 actionStartService(RecognitionService.stopIntent(context)), GlanceModifier.defaultWeight(), h,
             )
-            return
+        } else {
+            Pill(
+                "Listen", R.drawable.ic_stat_listen, LIME, INK,
+                actionStartActivity(ListenActivity.intent(context, ListenMode.AUTO)), GlanceModifier.defaultWeight(), h,
+            )
         }
-        Pill(
-            "This phone", R.drawable.ic_phone_audio, LIME, INK,
-            actionStartActivity(ListenActivity.intent(context, ListenMode.PHONE_AUDIO)), GlanceModifier.defaultWeight(), h,
-        )
-        Spacer(GlanceModifier.width(8.dp))
-        Pill(
-            "Around me", R.drawable.ic_mic, SURFACE, PAPER,
-            actionStartActivity(ListenActivity.intent(context, ListenMode.AROUND_ME)), GlanceModifier.defaultWeight(), h,
-        )
     }
 
     @Composable
@@ -261,7 +257,7 @@ class TuneTapWidget : GlanceAppWidget() {
                 Image(ImageProvider(icon), contentDescription = null, colorFilter = ColorFilter.tint(ColorProvider(ink)), modifier = GlanceModifier.size(18.dp))
                 Spacer(GlanceModifier.width(6.dp))
             }
-            Text(label, maxLines = 1, style = TextStyle(color = ColorProvider(ink), fontSize = 14.sp, fontWeight = FontWeight.Bold))
+            Text(label, maxLines = 1, style = TextStyle(color = ColorProvider(ink), fontSize = 15.sp, fontWeight = FontWeight.Bold))
         }
     }
 
@@ -283,7 +279,7 @@ class TuneTapWidget : GlanceAppWidget() {
     }
 
     private fun statusOf(state: ListenState): String = when (state) {
-        is ListenState.Listening -> "Listening to ${if (state.source == ListenMode.AROUND_ME) "the room" else "this phone"}…"
+        is ListenState.Listening -> if (state.source == ListenMode.AROUND_ME) "Listening around you…" else "Listening to this phone…"
         is ListenState.Identifying -> "Matching…"
         else -> ""
     }

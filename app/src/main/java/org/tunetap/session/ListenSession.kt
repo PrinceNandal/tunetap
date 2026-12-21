@@ -194,6 +194,17 @@ class ListenSession @Inject constructor(
     private suspend fun tryEarly(live: LiveRecording, source: ListenMode, firstTryMs: Long): Song? {
         val shazamFirst = recognition.canTryEarly(source)
         val start = SystemClock.elapsedRealtime()
+        // Phone audio that's digitally silent means nothing is playing: say so
+        // early, so Auto moves to the mic without waiting for the first try.
+        if (source == ListenMode.PHONE_AUDIO && firstTryMs > SILENCE_CHECK_MS) {
+            delay(SILENCE_CHECK_MS)
+            val clip = live.snapshot()
+            if (clip != null && clip.loudnessDb() < Signal.DIGITAL_SILENCE_DB) {
+                Log.i(TAG, "phone audio silent at ${clip.durationMs} ms; ending capture early")
+                live.stop()
+                return null
+            }
+        }
         var nextAt = firstTryMs
         while (true) {
             // Tries start on a fixed beat from the start of listening, so a slow
@@ -258,6 +269,8 @@ class ListenSession @Inject constructor(
         private const val FIRST_TRY_MS = 3_000L
         /** The output mix hears about half the sound, so it needs a longer first clip. */
         private const val OUTPUT_MIX_FIRST_TRY_MS = 4_500L
+        /** When to check whether phone audio is plain silence. */
+        private const val SILENCE_CHECK_MS = 1_500L
         /** Early tries start this far apart, counted start to start. */
         private const val TRY_EVERY_MS = 2_000L
         /** Never send two tries closer than this, to stay under Shazam's rate limit. */
