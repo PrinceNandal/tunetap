@@ -17,11 +17,14 @@ import androidx.glance.Image
 import androidx.glance.layout.ContentScale
 import org.tunetap.R
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.ui.unit.Dp
 import androidx.glance.layout.RowScope
 import org.tunetap.data.SettingsRepository
 import org.tunetap.integrations.linkedapps.OpenSongActivity
 import org.tunetap.recognition.ListenMode
+import org.tunetap.recognition.RecognitionError
 import org.tunetap.ui.history.dayLabel
 import org.tunetap.ui.history.timeLabel
 import androidx.glance.ImageProvider
@@ -93,7 +96,11 @@ class TuneTapWidget : GlanceAppWidget() {
         val deps = EntryPointAccessors.fromApplication(context, Deps::class.java)
         provideContent {
             val entries by deps.history().entries.collectAsState(emptyList())
-            val state by deps.session().state.collectAsState()
+            // The session ticks every 50 ms while listening; the widget only
+            // shows the phase, so redraw on phase changes, not on every tick.
+            val state by remember {
+                deps.session().state.distinctUntilChanged { a, b -> phaseOf(a) == phaseOf(b) }
+            }.collectAsState(deps.session().state.value)
             val settings by deps.settings().settings.collectAsState(null)
             val recent = entries.take(MAX_ROWS)
             // Covers load off the main thread and fill in when ready.
@@ -109,10 +116,13 @@ class TuneTapWidget : GlanceAppWidget() {
         val size = LocalSize.current
         val context = androidx.glance.LocalContext.current
         if (size.height < 110.dp) {
-            Row(
-                GlanceModifier.fillMaxSize().cornerRadius(24.dp).background(INK).padding(10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) { Buttons(state) }
+            // One line of context over the buttons: what's happening, how the
+            // last listen went, or the last song (tap to play it).
+            Column(GlanceModifier.fillMaxSize().cornerRadius(24.dp).background(INK).padding(horizontal = 10.dp, vertical = 8.dp)) {
+                StatusLine(recent.firstOrNull(), state, target)
+                Spacer(GlanceModifier.defaultWeight())
+                Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Buttons(state, compact = true) }
+            }
             return
         }
         // Rows that fit between the header and the buttons.
@@ -138,6 +148,29 @@ class TuneTapWidget : GlanceAppWidget() {
     }
 
     @Composable
+    private fun StatusLine(last: HistoryEntry?, state: ListenState, target: String?) {
+        val context = androidx.glance.LocalContext.current
+        val (text, color) = when {
+            state.isBusy -> statusOf(state) to LIME
+            state is ListenState.Failed -> failureOf(state) to ALERT
+            last != null -> "${last.title} · ${last.artist}" to PAPER
+            else -> "Hear something you like? Tap below." to MUTED
+        }
+        val tap = if (last != null && !state.isBusy && state !is ListenState.Failed) {
+            GlanceModifier.clickable(
+                actionStartActivity(
+                    OpenSongActivity.intent(context, last.toSong(), target ?: "").setData(android.net.Uri.parse("tunetap://open/${last.id}")),
+                ),
+            )
+        } else GlanceModifier
+        Row(tap.fillMaxWidth().height(22.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(GlanceModifier.size(6.dp).cornerRadius(2.dp).background(if (state.isBusy) LIME else color)) {}
+            Spacer(GlanceModifier.width(8.dp))
+            Text(text, maxLines = 1, style = TextStyle(color = ColorProvider(color), fontSize = 12.sp, fontWeight = FontWeight.Medium))
+        }
+    }
+
+    @Composable
     private fun Header(state: ListenState, context: Context) {
         Row(
             GlanceModifier.fillMaxWidth().height(22.dp).clickable(
@@ -148,9 +181,14 @@ class TuneTapWidget : GlanceAppWidget() {
             Box(GlanceModifier.size(8.dp).cornerRadius(2.dp).background(LIME)) {}
             Spacer(GlanceModifier.width(8.dp))
             Text(
-                if (state.isBusy) statusOf(state) else "RECENTLY FOUND",
+                when {
+                    state.isBusy -> statusOf(state)
+                    state is ListenState.Failed -> failureOf(state)
+                    else -> "RECENTLY FOUND"
+                },
+                maxLines = 1,
                 style = TextStyle(
-                    color = ColorProvider(if (state.isBusy) LIME else MUTED),
+                    color = ColorProvider(if (state.isBusy) LIME else if (state is ListenState.Failed) ALERT else MUTED),
                     fontSize = 11.sp, fontWeight = FontWeight.Medium,
                 ),
             )
@@ -191,30 +229,31 @@ class TuneTapWidget : GlanceAppWidget() {
      * lime one), and the room around you. While a listen runs: one Stop.
      */
     @Composable
-    private fun RowScope.Buttons(state: ListenState) {
+    private fun RowScope.Buttons(state: ListenState, compact: Boolean = false) {
+        val h = if (compact) 44.dp else 48.dp
         val context = androidx.glance.LocalContext.current
         if (state.isBusy) {
             Pill(
-                "Stop", null, SURFACE, PAPER,
-                actionStartService(RecognitionService.stopIntent(context)), GlanceModifier.defaultWeight(),
+                "Stop", R.drawable.ic_stop, SURFACE, PAPER,
+                actionStartService(RecognitionService.stopIntent(context)), GlanceModifier.defaultWeight(), h,
             )
             return
         }
         Pill(
             "This phone", R.drawable.ic_phone_audio, LIME, INK,
-            actionStartActivity(ListenActivity.intent(context, ListenMode.PHONE_AUDIO)), GlanceModifier.defaultWeight(),
+            actionStartActivity(ListenActivity.intent(context, ListenMode.PHONE_AUDIO)), GlanceModifier.defaultWeight(), h,
         )
         Spacer(GlanceModifier.width(8.dp))
         Pill(
             "Around me", R.drawable.ic_mic, SURFACE, PAPER,
-            actionStartActivity(ListenActivity.intent(context, ListenMode.AROUND_ME)), GlanceModifier.defaultWeight(),
+            actionStartActivity(ListenActivity.intent(context, ListenMode.AROUND_ME)), GlanceModifier.defaultWeight(), h,
         )
     }
 
     @Composable
-    private fun Pill(label: String, icon: Int?, bg: Color, ink: Color, action: androidx.glance.action.Action, modifier: GlanceModifier) {
+    private fun Pill(label: String, icon: Int?, bg: Color, ink: Color, action: androidx.glance.action.Action, modifier: GlanceModifier, height: Dp) {
         Row(
-            modifier.height(48.dp).cornerRadius(24.dp).background(bg).clickable(action),
+            modifier.height(height).cornerRadius(height / 2).background(bg).clickable(action),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -235,10 +274,29 @@ class TuneTapWidget : GlanceAppWidget() {
         }
     }
 
+    private fun phaseOf(s: ListenState): Any = when (s) {
+        is ListenState.Listening -> "listening-${s.source}"
+        is ListenState.Identifying -> "identifying"
+        is ListenState.Failed -> s.error
+        is ListenState.Found -> s.song
+        ListenState.Idle -> "idle"
+    }
+
     private fun statusOf(state: ListenState): String = when (state) {
-        is ListenState.Listening -> "LISTENING · ${state.source.label().uppercase()}"
-        is ListenState.Identifying -> "MATCHING…"
+        is ListenState.Listening -> "Listening to ${if (state.source == ListenMode.AROUND_ME) "the room" else "this phone"}…"
+        is ListenState.Identifying -> "Matching…"
         else -> ""
+    }
+
+    /** A few words on why the last listen found nothing. */
+    private fun failureOf(state: ListenState.Failed): String = when (state.error) {
+        RecognitionError.NothingFound -> "No match. Try again?"
+        RecognitionError.TooQuiet -> "Nothing playing on this phone"
+        RecognitionError.CaptureBlocked -> "That app blocks listening. Try Around me"
+        RecognitionError.NoInternet -> "No internet"
+        RecognitionError.MicPermissionDenied, RecognitionError.MicUnavailable -> "Couldn't use the mic"
+        RecognitionError.ProjectionDenied -> "Cancelled"
+        else -> "Couldn't identify. Try again?"
     }
 
     private fun ago(at: Long): String {
@@ -265,6 +323,7 @@ class TuneTapWidget : GlanceAppWidget() {
         private val LIME = Color(0xFFDFFF4F)
         private val PAPER = Color(0xFFF1EEE4)
         private val MUTED = Color(0xFF8E8B80)
+        private val ALERT = Color(0xFFFF7A59)
 
         /** Redraws every placed widget; cheap when there are none. */
         suspend fun refresh(context: Context) = runCatching { TuneTapWidget().updateAll(context) }
