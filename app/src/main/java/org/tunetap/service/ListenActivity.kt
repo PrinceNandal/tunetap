@@ -77,7 +77,8 @@ class ListenActivity : ComponentActivity() {
         }
         lifecycleScope.launch {
             val s = settings.current()
-            val wanted = s.tileMode ?: s.lastMode
+            val asked = intent.getStringExtra(EXTRA_MODE)?.let { m -> ListenMode.entries.firstOrNull { it.name == m } }
+            val wanted = asked ?: s.tileMode ?: s.lastMode
             mode = if (wanted == ListenMode.HUM && !recognition.humAvailable(s)) ListenMode.AUTO else wanted
             route = access.route(s.outputMix)
             explainFirst = !s.consentExplained && route == PhoneAudioAccess.Route.PROJECTION_PROMPT
@@ -144,8 +145,19 @@ class ListenActivity : ComponentActivity() {
     companion object {
         private const val KEY_MODE = "mode"
 
-        /** Starts a listen the way the tile does, from anywhere that may start activities. */
-        fun intent(context: Context): Intent =
-            Intent(context, ListenActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        private const val EXTRA_MODE = "mode"
+
+        /**
+         * Starts a listen the way the tile does, from anywhere that may start
+         * activities; with [mode], listens that way instead of the tile's choice.
+         */
+        fun intent(context: Context, mode: ListenMode? = null): Intent =
+            Intent(context, ListenActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).apply {
+                if (mode != null) {
+                    putExtra(EXTRA_MODE, mode.name)
+                    // Distinct data keeps one widget's two buttons from sharing a PendingIntent.
+                    data = android.net.Uri.parse("tunetap://listen/${mode.name}")
+                }
+            }
     }
 }

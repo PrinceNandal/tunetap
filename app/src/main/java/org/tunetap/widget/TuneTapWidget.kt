@@ -15,9 +15,15 @@ import androidx.glance.GlanceModifier
 import androidx.glance.ColorFilter
 import androidx.glance.Image
 import androidx.glance.layout.ContentScale
-import androidx.compose.ui.graphics.lerp
 import org.tunetap.R
-import org.tunetap.ui.result.pickVivid
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.unit.Dp
+import androidx.glance.layout.RowScope
+import org.tunetap.data.SettingsRepository
+import org.tunetap.integrations.linkedapps.OpenSongActivity
+import org.tunetap.recognition.ListenMode
+import org.tunetap.ui.history.dayLabel
+import org.tunetap.ui.history.timeLabel
 import androidx.glance.ImageProvider
 import androidx.glance.LocalSize
 import androidx.glance.action.clickable
@@ -66,231 +72,193 @@ import org.tunetap.ui.home.label
 import org.tunetap.ui.result.ResultActivity
 
 /**
- * Home-screen widget: the last song found and a Listen button. Glance can't
- * load the app's typeface, so it leans on the colours and spacing instead.
+ * Home-screen widget, built for the two things you'd reach for it for:
+ * starting a listen the way you want without opening the app, and getting
+ * back to songs you found. Recent songs open straight in your music app.
+ * Glance can't load the app's typeface, so it leans on colour and spacing.
  */
 class TuneTapWidget : GlanceAppWidget() {
 
-    override val sizeMode = SizeMode.Responsive(setOf(COMPACT, WIDE, LARGE))
+    override val sizeMode = SizeMode.Exact
 
     @EntryPoint
     @InstallIn(SingletonComponent::class)
     interface Deps {
         fun history(): HistoryRepository
         fun session(): ListenSession
+        fun settings(): SettingsRepository
     }
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val deps = EntryPointAccessors.fromApplication(context, Deps::class.java)
-        val first = deps.history().latest.first()
-        val art = first?.artworkUrl?.let { loadArt(context, it) }
-        // The card takes a dark shade of the cover's colour, so each song feels different.
-        val tint = art?.let { lerp(INK, pickVivid(Bitmap.createScaledBitmap(it, 16, 16, true)), 0.22f) } ?: INK
         provideContent {
-            val latest by deps.history().latest.collectAsState(first)
+            val entries by deps.history().entries.collectAsState(emptyList())
             val state by deps.session().state.collectAsState()
-            val fresh = latest?.artworkUrl == first?.artworkUrl
-            Content(latest, if (fresh) art else null, if (fresh) tint else INK, state)
+            val settings by deps.settings().settings.collectAsState(null)
+            val recent = entries.take(MAX_ROWS)
+            // Covers load off the main thread and fill in when ready.
+            val art by produceState(emptyMap<String, Bitmap>(), recent.mapNotNull { it.artworkUrl }) {
+                value = recent.mapNotNull { e -> e.artworkUrl?.let { url -> loadArt(context, url)?.let { url to it } } }.toMap()
+            }
+            Content(recent, art, state, settings?.defaultTarget)
         }
     }
 
     @Composable
-    private fun Content(latest: HistoryEntry?, art: Bitmap?, tint: Color, state: ListenState) {
+    private fun Content(recent: List<HistoryEntry>, art: Map<String, Bitmap>, state: ListenState, target: String?) {
         val size = LocalSize.current
-        when {
-            size.height < WIDE.height -> Compact(latest, art, tint, state)
-            size.height >= LARGE.height && latest != null && art != null -> Large(latest, art, state)
-            else -> Medium(latest, art, tint, state)
-        }
-    }
-
-    /** One row: cover, song, round Listen button. */
-    @Composable
-    private fun Compact(latest: HistoryEntry?, art: Bitmap?, tint: Color, state: ListenState) {
         val context = androidx.glance.LocalContext.current
-        Row(
-            GlanceModifier.fillMaxSize().cornerRadius(24.dp).background(tint).padding(horizontal = 12.dp)
-                .clickable(actionStartActivity(MainActivity.open(context))),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Cover(art, 44.dp)
-            Spacer(GlanceModifier.width(12.dp))
-            Column(GlanceModifier.defaultWeight()) {
-                Text(
-                    if (state.isBusy) statusOf(state) else latest?.title ?: "What's playing?",
-                    maxLines = 1,
-                    style = TextStyle(color = ColorProvider(if (state.isBusy) LIME else PAPER), fontSize = 15.sp, fontWeight = FontWeight.Bold),
-                )
-                Text(
-                    if (state.isBusy) "Tap to stop" else latest?.artist ?: "Tap to listen",
-                    maxLines = 1,
-                    style = TextStyle(color = ColorProvider(MUTED), fontSize = 12.sp),
-                )
-            }
-            Spacer(GlanceModifier.width(10.dp))
-            RoundButton(state.isBusy)
-        }
-    }
-
-    /** Header, the last song with its cover, and a full-width button. */
-    @Composable
-    private fun Medium(latest: HistoryEntry?, art: Bitmap?, tint: Color, state: ListenState) {
-        val context = androidx.glance.LocalContext.current
-        Column(
-            GlanceModifier.fillMaxSize().cornerRadius(24.dp).background(tint).padding(14.dp)
-                .clickable(actionStartActivity(MainActivity.open(context))),
-        ) {
-            Header(state)
-            Spacer(GlanceModifier.height(12.dp))
-            LastSong(latest, art)
-            Spacer(GlanceModifier.defaultWeight())
-            ListenButton(state.isBusy)
-        }
-    }
-
-    /** The cover fills the card, like a now-playing screen. */
-    @Composable
-    private fun Large(latest: HistoryEntry, art: Bitmap, state: ListenState) {
-        val context = androidx.glance.LocalContext.current
-        Box(
-            GlanceModifier.fillMaxSize().cornerRadius(24.dp).background(INK)
-                .clickable(actionStartActivity(ResultActivity.intent(context, latest.toSong(), latest.heardMode, fellBack = false))),
-        ) {
-            Image(ImageProvider(art), contentDescription = null, contentScale = ContentScale.Crop, modifier = GlanceModifier.fillMaxSize())
-            Image(ImageProvider(R.drawable.widget_scrim), contentDescription = null, contentScale = ContentScale.FillBounds, modifier = GlanceModifier.fillMaxSize())
-            Column(GlanceModifier.fillMaxSize().padding(14.dp)) {
-                Header(state)
-                Spacer(GlanceModifier.defaultWeight())
-                Text(
-                    "LAST FOUND",
-                    style = TextStyle(color = ColorProvider(PAPER.copy(alpha = 0.7f)), fontSize = 10.sp, fontWeight = FontWeight.Medium),
-                )
-                Spacer(GlanceModifier.height(2.dp))
-                Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-                    Column(GlanceModifier.defaultWeight()) {
-                        Text(
-                            latest.title, maxLines = 2,
-                            style = TextStyle(color = ColorProvider(PAPER), fontSize = 20.sp, fontWeight = FontWeight.Bold),
-                        )
-                        Text(latest.artist, maxLines = 1, style = TextStyle(color = ColorProvider(PAPER.copy(alpha = 0.75f)), fontSize = 13.sp))
-                    }
-                    Spacer(GlanceModifier.width(10.dp))
-                    RoundButton(state.isBusy)
-                }
-            }
-        }
-    }
-
-    @Composable
-    private fun Header(state: ListenState) {
-        Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Box(GlanceModifier.size(8.dp).cornerRadius(2.dp).background(LIME)) {}
-            Spacer(GlanceModifier.width(8.dp))
-            Text("TuneTap", style = TextStyle(color = ColorProvider(PAPER), fontSize = 13.sp, fontWeight = FontWeight.Medium))
-            Spacer(GlanceModifier.defaultWeight())
-            if (state.isBusy) {
-                Text(statusOf(state), style = TextStyle(color = ColorProvider(LIME), fontSize = 12.sp, fontWeight = FontWeight.Medium))
-            }
-        }
-    }
-
-    @Composable
-    private fun Cover(art: Bitmap?, size: androidx.compose.ui.unit.Dp) {
-        if (art != null) {
-            Image(ImageProvider(art), contentDescription = null, contentScale = ContentScale.Crop, modifier = GlanceModifier.size(size).cornerRadius(12.dp))
-        } else {
-            Box(GlanceModifier.size(size).cornerRadius(12.dp).background(SURFACE), contentAlignment = Alignment.Center) {
-                Image(
-                    ImageProvider(R.drawable.ic_stat_listen), contentDescription = null,
-                    colorFilter = ColorFilter.tint(ColorProvider(MUTED)), modifier = GlanceModifier.size(size / 2),
-                )
-            }
-        }
-    }
-
-    @Composable
-    private fun LastSong(latest: HistoryEntry?, art: Bitmap?) {
-        val context = androidx.glance.LocalContext.current
-        if (latest == null) {
-            Text(
-                "Tap Listen to find\nwhat's playing.",
-                style = TextStyle(color = ColorProvider(MUTED), fontSize = 14.sp),
-            )
+        if (size.height < 110.dp) {
+            Row(
+                GlanceModifier.fillMaxSize().cornerRadius(24.dp).background(INK).padding(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) { Buttons(state) }
             return
         }
+        // Rows that fit between the header and the buttons.
+        val rows = ((size.height.value - 28 - 30 - 56) / ROW_HEIGHT).toInt().coerceIn(0, MAX_ROWS)
+        Column(
+            GlanceModifier.fillMaxSize().cornerRadius(24.dp).background(INK).padding(14.dp),
+        ) {
+            Header(state, context)
+            Spacer(GlanceModifier.height(8.dp))
+            if (recent.isEmpty()) {
+                Spacer(GlanceModifier.defaultWeight())
+                Text(
+                    "Hear something you like?\nTap a button below.",
+                    style = TextStyle(color = ColorProvider(MUTED), fontSize = 14.sp),
+                )
+                Spacer(GlanceModifier.defaultWeight())
+            } else {
+                recent.take(maxOf(rows, 1)).forEach { e -> SongRow(e, e.artworkUrl?.let(art::get), target) }
+                Spacer(GlanceModifier.defaultWeight())
+            }
+            Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Buttons(state) }
+        }
+    }
+
+    @Composable
+    private fun Header(state: ListenState, context: Context) {
         Row(
-            GlanceModifier.fillMaxWidth().clickable(
-                actionStartActivity(ResultActivity.intent(context, latest.toSong(), latest.heardMode, fellBack = false)),
+            GlanceModifier.fillMaxWidth().height(22.dp).clickable(
+                actionStartActivity(MainActivity.open(context, MainActivity.ROUTE_HISTORY).setData(android.net.Uri.parse("tunetap://history"))),
             ),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Cover(art, 52.dp)
-            Spacer(GlanceModifier.width(12.dp))
-            Column(GlanceModifier.defaultWeight()) {
-                Text(
-                    latest.title, maxLines = 1,
-                    style = TextStyle(color = ColorProvider(PAPER), fontSize = 16.sp, fontWeight = FontWeight.Bold),
-                )
-                Text(latest.artist, maxLines = 1, style = TextStyle(color = ColorProvider(MUTED), fontSize = 13.sp))
-            }
+            Box(GlanceModifier.size(8.dp).cornerRadius(2.dp).background(LIME)) {}
+            Spacer(GlanceModifier.width(8.dp))
+            Text(
+                if (state.isBusy) statusOf(state) else "RECENTLY FOUND",
+                style = TextStyle(
+                    color = ColorProvider(if (state.isBusy) LIME else MUTED),
+                    fontSize = 11.sp, fontWeight = FontWeight.Medium,
+                ),
+            )
+            Spacer(GlanceModifier.defaultWeight())
+            Text("All ›", style = TextStyle(color = ColorProvider(MUTED), fontSize = 12.sp))
         }
     }
 
+    /** One found song; tapping it plays it in your chosen music app. */
     @Composable
-    private fun ListenButton(busy: Boolean) {
+    private fun SongRow(e: HistoryEntry, art: Bitmap?, target: String?) {
         val context = androidx.glance.LocalContext.current
-        Box(
-            GlanceModifier.fillMaxWidth().height(44.dp).cornerRadius(22.dp)
-                .background(if (busy) SURFACE else LIME).clickable(listenAction(context, busy)),
-            contentAlignment = Alignment.Center,
+        val open = OpenSongActivity.intent(context, e.toSong(), target ?: "")
+            .setData(android.net.Uri.parse("tunetap://open/${e.id}"))
+        Row(
+            GlanceModifier.fillMaxWidth().height(ROW_HEIGHT.dp).clickable(actionStartActivity(open)),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                if (busy) "Stop" else "Listen",
-                style = TextStyle(color = ColorProvider(if (busy) PAPER else INK), fontSize = 15.sp, fontWeight = FontWeight.Bold),
+            Cover(art, 40.dp)
+            Spacer(GlanceModifier.width(12.dp))
+            Column(GlanceModifier.defaultWeight()) {
+                Text(e.title, maxLines = 1, style = TextStyle(color = ColorProvider(PAPER), fontSize = 14.sp, fontWeight = FontWeight.Bold))
+                Text(
+                    "${e.artist} · ${ago(e.matchedAt)}", maxLines = 1,
+                    style = TextStyle(color = ColorProvider(MUTED), fontSize = 12.sp),
+                )
+            }
+            Spacer(GlanceModifier.width(8.dp))
+            Image(
+                ImageProvider(R.drawable.ic_play), contentDescription = "Play",
+                colorFilter = ColorFilter.tint(ColorProvider(MUTED)), modifier = GlanceModifier.size(20.dp),
             )
         }
     }
 
-    /** Lime circle with the listen glyph; a dark one with a stop square while busy. */
+    /**
+     * The two ways to listen, side by side: what's playing on this phone (the
+     * lime one), and the room around you. While a listen runs: one Stop.
+     */
     @Composable
-    private fun RoundButton(busy: Boolean) {
+    private fun RowScope.Buttons(state: ListenState) {
         val context = androidx.glance.LocalContext.current
-        Box(
-            GlanceModifier.size(44.dp).cornerRadius(22.dp).background(if (busy) SURFACE else LIME)
-                .clickable(listenAction(context, busy)),
-            contentAlignment = Alignment.Center,
+        if (state.isBusy) {
+            Pill(
+                "Stop", null, SURFACE, PAPER,
+                actionStartService(RecognitionService.stopIntent(context)), GlanceModifier.defaultWeight(),
+            )
+            return
+        }
+        Pill(
+            "This phone", R.drawable.ic_phone_audio, LIME, INK,
+            actionStartActivity(ListenActivity.intent(context, ListenMode.PHONE_AUDIO)), GlanceModifier.defaultWeight(),
+        )
+        Spacer(GlanceModifier.width(8.dp))
+        Pill(
+            "Around me", R.drawable.ic_mic, SURFACE, PAPER,
+            actionStartActivity(ListenActivity.intent(context, ListenMode.AROUND_ME)), GlanceModifier.defaultWeight(),
+        )
+    }
+
+    @Composable
+    private fun Pill(label: String, icon: Int?, bg: Color, ink: Color, action: androidx.glance.action.Action, modifier: GlanceModifier) {
+        Row(
+            modifier.height(48.dp).cornerRadius(24.dp).background(bg).clickable(action),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (busy) {
-                Box(GlanceModifier.size(12.dp).cornerRadius(3.dp).background(PAPER)) {}
-            } else {
-                Image(
-                    ImageProvider(R.drawable.ic_stat_listen), contentDescription = "Listen",
-                    colorFilter = ColorFilter.tint(ColorProvider(INK)), modifier = GlanceModifier.size(22.dp),
-                )
+            if (icon != null) {
+                Image(ImageProvider(icon), contentDescription = null, colorFilter = ColorFilter.tint(ColorProvider(ink)), modifier = GlanceModifier.size(18.dp))
+                Spacer(GlanceModifier.width(6.dp))
             }
+            Text(label, maxLines = 1, style = TextStyle(color = ColorProvider(ink), fontSize = 14.sp, fontWeight = FontWeight.Bold))
         }
     }
 
-    private fun listenAction(context: Context, busy: Boolean) =
-        if (busy) actionStartService(RecognitionService.stopIntent(context))
-        else actionStartActivity(ListenActivity.intent(context))
+    @Composable
+    private fun Cover(art: Bitmap?, size: Dp) {
+        if (art != null) {
+            Image(ImageProvider(art), contentDescription = null, contentScale = ContentScale.Crop, modifier = GlanceModifier.size(size).cornerRadius(10.dp))
+        } else {
+            Box(GlanceModifier.size(size).cornerRadius(10.dp).background(SURFACE)) {}
+        }
+    }
 
     private fun statusOf(state: ListenState): String = when (state) {
-        is ListenState.Listening -> "Listening · ${state.source.label()}"
-        is ListenState.Identifying -> "Matching…"
+        is ListenState.Listening -> "LISTENING · ${state.source.label().uppercase()}"
+        is ListenState.Identifying -> "MATCHING…"
         else -> ""
     }
 
+    private fun ago(at: Long): String {
+        val mins = (System.currentTimeMillis() - at) / 60_000
+        return when {
+            mins < 1 -> "just now"
+            mins < 60 -> "${mins} min ago"
+            mins < 24 * 60 -> timeLabel(at)
+            else -> dayLabel(at, System.currentTimeMillis()).lowercase().replaceFirstChar(Char::uppercase)
+        }
+    }
+
     private suspend fun loadArt(context: Context, url: String): Bitmap? = runCatching {
-        // Big enough to fill the large layout without looking soft.
-        val request = ImageRequest.Builder(context).data(url).size(480).allowHardware(false).build()
+        val request = ImageRequest.Builder(context).data(url).size(120).allowHardware(false).build()
         SingletonImageLoader.get(context).execute(request).image?.toBitmap()
     }.getOrNull()
 
     companion object {
-        private val COMPACT = DpSize(180.dp, 72.dp)
-        private val WIDE = DpSize(250.dp, 140.dp)
-        private val LARGE = DpSize(250.dp, 220.dp)
+        private const val MAX_ROWS = 4
+        private const val ROW_HEIGHT = 52
 
         private val INK = Color(0xFF0F0F0D)
         private val SURFACE = Color(0xFF23231F)
