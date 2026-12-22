@@ -329,23 +329,23 @@ private fun TopBar(
         Text("TuneTap", style = TuneTap.type.bodyStrong, color = c.text)
         Spacer(Modifier.weight(1f))
         if (showAddTile) {
+            // Quiet on purpose: Listen is the only lime thing on this screen.
             Text(
                 "+ Add tile",
                 style = TuneTap.type.small,
-                color = c.onSignal,
+                color = c.text,
                 modifier = Modifier
                     .clip(RoundedCornerShape(50))
-                    .background(c.signal)
+                    .background(c.surfaceRaised)
                     .clickable(onClick = onAddTile)
                     .padding(horizontal = 12.dp, vertical = 6.dp),
             )
-            Spacer(Modifier.width(14.dp))
         }
-        Text(
-            provider?.label?.uppercase() ?: "NO KEY",
-            style = TuneTap.type.eyebrow,
-            color = if (provider == null) c.alert else c.textMuted,
-        )
+        // The provider lives in Settings; it only earns a spot here when none works.
+        if (provider == null) {
+            Spacer(Modifier.width(12.dp))
+            Text("NO KEY", style = TuneTap.type.eyebrow, color = c.alert)
+        }
         IconButton(onClick = onOpenHistory, modifier = Modifier.padding(start = 4.dp)) {
             Icon(Icons.Rounded.History, contentDescription = "History", tint = c.text)
         }

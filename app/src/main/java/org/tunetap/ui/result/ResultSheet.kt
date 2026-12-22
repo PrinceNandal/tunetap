@@ -206,15 +206,16 @@ private fun SheetAction(label: String, icon: ImageVector, modifier: Modifier, on
 fun Artwork(url: String?, modifier: Modifier = Modifier) {
     val c = TuneTap.colors
     val shape = RoundedCornerShape(16.dp)
-    val frame = modifier.clip(shape).background(c.surfaceRaised).border(1.dp, c.line, shape)
+    val frame = modifier.clip(shape).background(c.surfaceRaised)
     if (url == null) {
-        Placeholder(frame)
+        Placeholder(frame.border(1.dp, c.line, shape))
     } else {
+        // A faint inner edge, so a white cover doesn't melt into a light background.
         SubcomposeAsyncImage(
             model = url,
             contentDescription = "Album art",
             contentScale = ContentScale.Crop,
-            modifier = frame,
+            modifier = frame.border(1.dp, c.text.copy(alpha = 0.06f), shape),
             loading = { Placeholder(Modifier) },
             error = { Placeholder(Modifier) },
         )

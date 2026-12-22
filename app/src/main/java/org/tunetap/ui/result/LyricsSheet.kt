@@ -374,17 +374,22 @@ private fun Synced(lines: List<LyricLine>, clock: LyricsClock, onTap: (LyricLine
 @Composable
 private fun Plain(text: String, onShare: (String) -> Unit) {
     val haptics = LocalHapticFeedback.current
-    val verses = remember(text) { text.trim().split(Regex("""\n\s*\n""")).map { it.trim() }.filter { it.isNotEmpty() } }
+    // LRCLIB marks instrumental gaps with "♪" lines and often has no blank lines at all;
+    // both become verse breaks, so a song never reads as one endless block.
+    val verses = remember(text) {
+        text.lines().joinToString("\n") { if (it.trim().trim('♪').isBlank()) "" else it.trim() }
+            .split(Regex("""\n\s*\n""")).map { it.trim() }.filter { it.isNotEmpty() }
+    }
     LazyColumn(
         modifier = Modifier.fillMaxSize().fadeEdges(),
         contentPadding = PaddingValues(start = 24.dp, end = 32.dp, top = 24.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(30.dp),
     ) {
         itemsIndexed(verses) { _, verse ->
-            Text(
-                verse,
-                style = lineStyle.copy(fontSize = 22.sp, lineHeight = 31.sp),
-                color = TuneTap.colors.text.copy(alpha = 0.92f),
+            // One Text per lyric line: a wrapped line stays tight, while separate lines get
+            // air between them, so the two never read alike.
+            Column(
+                verticalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.combinedClickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -395,7 +400,17 @@ private fun Plain(text: String, onShare: (String) -> Unit) {
                     },
                     onClick = {},
                 ),
-            )
+            ) {
+                verse.lines().forEach { line ->
+                    Text(
+                        line,
+                        // Read at rest, so the reading face: the condensed display face is for
+                        // the one lit line when lyrics follow the song.
+                        style = TuneTap.type.bodyStrong.copy(fontSize = 20.sp, lineHeight = 26.sp),
+                        color = TuneTap.colors.text.copy(alpha = 0.9f),
+                    )
+                }
+            }
         }
     }
 }

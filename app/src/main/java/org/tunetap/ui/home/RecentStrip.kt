@@ -25,7 +25,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.tunetap.data.history.HistoryEntry
-import org.tunetap.ui.history.dayLabel
 import org.tunetap.ui.result.Artwork
 import org.tunetap.ui.theme.TuneTap
 
@@ -42,7 +41,6 @@ fun RecentStrip(
 ) {
     val c = TuneTap.colors
     val t = TuneTap.type
-    val now = System.currentTimeMillis()
     Column(modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("RECENTLY FOUND", style = t.eyebrow, color = c.textMuted)
@@ -74,9 +72,10 @@ fun RecentStrip(
                     Artwork(e.artworkUrl, Modifier.size(112.dp))
                     Spacer(Modifier.height(10.dp))
                     Text(e.title, style = t.small, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 2.dp))
-                    Text(modifier = Modifier.padding(horizontal = 2.dp), text =
-                        "${e.artist} · ${dayLabel(e.matchedAt, now).lowercase()}",
-                        style = t.small, color = c.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    // Newest first already says when; the artist gets the whole line.
+                    Text(
+                        e.artist, style = t.small, color = c.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 2.dp),
                     )
                 }
             }

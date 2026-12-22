@@ -73,7 +73,7 @@ private fun idleCopyFor(mode: ListenMode, consent: String) = when (mode) {
     ListenMode.AUTO -> StateCopy(
         eyebrow = "AUTO · UP TO 10 S",
         headline = "What's\nplaying?",
-        body = "Hears this phone first, earphones in or not, and switches to the mic if an app blocks it.$consent",
+        body = "Hears this phone first, earphones in or not, and switches to the mic when there's nothing to hear.$consent",
     )
     ListenMode.HUM -> StateCopy(
         eyebrow = "HUM OR SING · UP TO 12 S",
