@@ -87,6 +87,8 @@ Every change to TuneTap, newest first. Each entry links the commit and the issue
 
 ## Not done yet
 
+Everything below is checked in one sitting with the phone: #30.
+
 | Issue | What's left |
 |---|---|
 | #3 Humming / singing | Blocked: needs ACRCloud keys |
