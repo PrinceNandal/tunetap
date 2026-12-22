@@ -27,6 +27,7 @@ import org.tunetap.R
 import org.tunetap.data.SettingsRepository
 import org.tunetap.integrations.linkedapps.LinkedApps
 import org.tunetap.integrations.linkedapps.OpenSongActivity
+import org.tunetap.recognition.ListenMode
 import org.tunetap.recognition.Song
 import org.tunetap.session.ListenState
 import org.tunetap.ui.home.StateCopy
@@ -94,6 +95,27 @@ class ResultNotifier @Inject constructor(
         post(ID_RESULT, n)
     }
 
+    /** A song identified later from a listen that happened offline (#33). One notification each. */
+    suspend fun foundOffline(song: Song, heardVia: ListenMode, pendingId: Long) {
+        val details = PendingIntent.getActivity(
+            context, REQ_OFFLINE_BASE + (pendingId % 1000).toInt(),
+            ResultActivity.intent(context, song, heardVia, false),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val n = NotificationCompat.Builder(context, CHANNEL_RESULTS)
+            .setSmallIcon(R.drawable.ic_stat_listen)
+            .setColor(ContextCompat.getColor(context, R.color.signal))
+            .setContentTitle(song.title)
+            .setContentText(song.artist)
+            .setSubText("Found while you were offline")
+            .setLargeIcon(artwork(song))
+            .setContentIntent(details)
+            .setAutoCancel(true)
+            .setCategory(NotificationCompat.CATEGORY_RECOMMENDATION)
+            .build()
+        post(ID_OFFLINE_BASE + (pendingId % 1000).toInt(), n)
+    }
+
     fun failed(copy: StateCopy) {
         val retry = PendingIntent.getActivity(
             context, REQ_RETRY,
@@ -138,6 +160,8 @@ class ResultNotifier @Inject constructor(
         private const val REQ_COPY = 11
         private const val REQ_RETRY = 12
         private const val REQ_OPEN_APP = 13
+        private const val REQ_OFFLINE_BASE = 1_000
+        private const val ID_OFFLINE_BASE = 1_000
     }
 }
 

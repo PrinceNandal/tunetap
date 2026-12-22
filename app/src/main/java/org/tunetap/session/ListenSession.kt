@@ -30,6 +30,7 @@ import org.tunetap.audio.Signal
 import org.tunetap.data.SettingsRepository
 import org.tunetap.di.ApplicationScope
 import org.tunetap.recognition.ListenMode
+import org.tunetap.recognition.OfflineQueue
 import org.tunetap.recognition.RecognitionError
 import org.tunetap.recognition.RecognitionRepository
 import org.tunetap.recognition.RecognitionResult
@@ -71,6 +72,7 @@ class ListenSession @Inject constructor(
     private val recognition: RecognitionRepository,
     private val outputMix: OutputMixSource,
     private val settings: SettingsRepository,
+    private val offline: OfflineQueue,
 ) {
     private val _state = MutableStateFlow<ListenState>(ListenState.Idle)
     val state: StateFlow<ListenState> = _state.asStateFlow()
@@ -170,7 +172,13 @@ class ListenSession @Inject constructor(
         _state.value = ListenState.Identifying(mode, source, fellBack)
         _state.value = when (val r = recognition.recognize(clip, source)) {
             is RecognitionResult.Match -> ListenState.Found(r.song, mode, source, fellBack)
-            is RecognitionResult.Failure -> ListenState.Failed(r.error, mode)
+            // No internet: keep the fingerprint (never the audio) and identify it later.
+            is RecognitionResult.Failure ->
+                if (r.error == RecognitionError.NoInternet && mode != ListenMode.HUM && offline.save(clip, source)) {
+                    ListenState.Failed(RecognitionError.SavedOffline, mode)
+                } else {
+                    ListenState.Failed(r.error, mode)
+                }
         }
     }
 

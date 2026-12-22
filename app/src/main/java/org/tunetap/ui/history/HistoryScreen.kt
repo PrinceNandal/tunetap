@@ -246,13 +246,17 @@ private fun HistoryList(
     }
 }
 
-private fun stats(ui: HistoryUi): String = when (ui.total) {
-    0 -> "Nothing saved yet"
-    else -> listOfNotNull(
-        if (ui.total == 1) "1 song" else "${ui.total} songs",
-        if (ui.artists == 1) "1 artist" else "${ui.artists} artists",
-        ui.thisWeek.takeIf { it in 1 until ui.total }?.let { "$it this week" },
-    ).joinToString("  ·  ")
+private fun stats(ui: HistoryUi): String {
+    val songs = when (ui.total) {
+        0 -> listOf("Nothing saved yet")
+        else -> listOfNotNull(
+            if (ui.total == 1) "1 song" else "${ui.total} songs",
+            if (ui.artists == 1) "1 artist" else "${ui.artists} artists",
+            ui.thisWeek.takeIf { it in 1 until ui.total }?.let { "$it this week" },
+        )
+    }
+    val waiting = ui.waiting.takeIf { it > 0 }?.let { "$it waiting for internet" }
+    return (songs + listOfNotNull(waiting)).joinToString("  ·  ")
 }
 
 @Composable

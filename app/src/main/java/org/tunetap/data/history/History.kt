@@ -8,6 +8,8 @@ import androidx.room.Insert
 import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 import org.tunetap.recognition.ListenMode
 import org.tunetap.recognition.Provider
@@ -83,7 +85,54 @@ interface HistoryDao {
     suspend fun clear()
 }
 
-@Database(entities = [HistoryEntry::class], version = 1, exportSchema = false)
+/**
+ * A listen that happened with no internet: Shazam's fingerprint only (frequency
+ * peaks, as a data URI), never the audio. Deleted as soon as it has been tried.
+ */
+@Entity(tableName = "pending")
+data class PendingFingerprint(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    /** Shazam signature as `data:audio/vnd.shazam.sig;base64,…`. */
+    val uri: String,
+    val sampleMs: Long,
+    /** [ListenMode] name: what was heard (phone audio or mic). */
+    val heardVia: String,
+    val heardAt: Long,
+)
+
+@Dao
+interface PendingDao {
+    @Query("SELECT * FROM pending ORDER BY heardAt")
+    suspend fun all(): List<PendingFingerprint>
+
+    @Query("SELECT COUNT(*) FROM pending")
+    fun count(): Flow<Int>
+
+    @Insert
+    suspend fun insert(item: PendingFingerprint): Long
+
+    @Query("DELETE FROM pending WHERE id = :id")
+    suspend fun delete(id: Long)
+
+    /** Drops anything older than [before], and all but the newest [keep]. */
+    @Query("DELETE FROM pending WHERE heardAt < :before OR id NOT IN (SELECT id FROM pending ORDER BY heardAt DESC LIMIT :keep)")
+    suspend fun prune(before: Long, keep: Int)
+}
+
+@Database(entities = [HistoryEntry::class, PendingFingerprint::class], version = 2, exportSchema = false)
 abstract class TuneTapDatabase : RoomDatabase() {
     abstract fun history(): HistoryDao
+    abstract fun pending(): PendingDao
+
+    companion object {
+        /** v2 adds the offline queue; history is left untouched. */
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `pending` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`uri` TEXT NOT NULL, `sampleMs` INTEGER NOT NULL, `heardVia` TEXT NOT NULL, `heardAt` INTEGER NOT NULL)",
+                )
+            }
+        }
+    }
 }

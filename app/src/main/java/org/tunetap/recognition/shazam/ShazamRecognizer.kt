@@ -49,17 +49,25 @@ class ShazamRecognizer(
     override val provider = Provider.SHAZAM
     override val isConfigured = true
 
-    override suspend fun recognize(wav: File, mode: ListenMode): RecognitionResult = withContext(Dispatchers.Default) {
-        val signature = ShazamSignature.from(readPcm(wav))
-        if (signature.peakCount == 0) return@withContext RecognitionResult.Failure(RecognitionError.NothingFound)
+    override suspend fun recognize(wav: File, mode: ListenMode): RecognitionResult {
+        val signature = withContext(Dispatchers.Default) { ShazamSignature.from(readPcm(wav)) }
+        if (signature.peakCount == 0) return RecognitionResult.Failure(RecognitionError.NothingFound)
+        return lookup(signature.toDataUri(), signature.durationMs.toLong())
+    }
+
+    /**
+     * Sends a fingerprint made earlier (see [org.tunetap.recognition.OfflineQueue]) or just now.
+     * [sampleMs] is the length of audio it was made from.
+     */
+    suspend fun lookup(uri: String, sampleMs: Long): RecognitionResult = withContext(Dispatchers.Default) {
         val now = System.currentTimeMillis()
         val body = buildJsonObject {
             // Shazam wants a location; send a fixed one rather than the user's.
             putJsonObject("geolocation") { put("altitude", 300); put("latitude", 45); put("longitude", 2) }
             putJsonObject("signature") {
-                put("samplems", signature.durationMs)
+                put("samplems", sampleMs)
                 put("timestamp", now)
-                put("uri", signature.toDataUri())
+                put("uri", uri)
             }
             put("timestamp", now)
             put("timezone", TimeZone.getDefault().id)

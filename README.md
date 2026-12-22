@@ -101,6 +101,7 @@ The setting survives updates and reboots, and is cleared when you uninstall. The
 - Audio is recorded into memory and written to a temporary file only while it is being uploaded. The file is deleted as soon as the provider answers, or the next time you listen if the app crashed in between.
 - With Shazam, only a fingerprint (a list of frequency peaks) leaves the phone, along with a fixed placeholder location rather than yours. With AudD or ACRCloud, the clip itself is sent. Cover art is looked up by song title and artist through the public iTunes Search API.
 - History keeps title, artist, album and cover link on the phone (Room database); no audio and no fingerprint. Turn it off or clear it in Settings.
+- **Offline listens:** with no internet, TuneTap keeps only the Shazam fingerprint of the listen (never the audio) in its own database, and sends it once you're back online, while TuneTap is running. Each one is deleted as soon as it's been tried; at most 20 are kept, for up to 7 days.
 
 Keys built into an APK can be pulled out of it. That's fine for a personal build. If you publish TuneTap, put a small proxy server in front of the provider instead.
 

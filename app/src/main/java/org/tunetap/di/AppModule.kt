@@ -13,6 +13,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
 import org.tunetap.data.history.HistoryDao
+import org.tunetap.data.history.PendingDao
 import org.tunetap.data.history.TuneTapDatabase
 import java.util.concurrent.TimeUnit
 import javax.inject.Qualifier
@@ -47,8 +48,13 @@ object AppModule {
     @Provides
     @Singleton
     fun database(@ApplicationContext context: Context): TuneTapDatabase =
-        Room.databaseBuilder(context, TuneTapDatabase::class.java, "tunetap.db").build()
+        Room.databaseBuilder(context, TuneTapDatabase::class.java, "tunetap.db")
+            .addMigrations(TuneTapDatabase.MIGRATION_1_2)
+            .build()
 
     @Provides
     fun historyDao(db: TuneTapDatabase): HistoryDao = db.history()
+
+    @Provides
+    fun pendingDao(db: TuneTapDatabase): PendingDao = db.pending()
 }

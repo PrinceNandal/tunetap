@@ -103,6 +103,10 @@ private fun errorCopy(e: RecognitionError, micPermanentlyDenied: Boolean): State
         "The clip was nearly silent. Check the mic isn't covered or being used by another app.",
         StateAction.TRY_AGAIN, "Try again",
     )
+    RecognitionError.SavedOffline -> StateCopy(
+        "OFFLINE", "Saved for\nlater.",
+        "No connection right now. TuneTap kept the song's fingerprint, not the audio, and will identify it when you're back online.",
+    )
     RecognitionError.NoInternet -> StateCopy(
         "OFFLINE", "No\nconnection.",
         "Matching needs the internet. Nothing was sent.",

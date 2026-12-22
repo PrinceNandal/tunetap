@@ -17,6 +17,7 @@ import org.tunetap.data.SettingsRepository
 import org.tunetap.data.history.HistoryEntry
 import org.tunetap.data.history.HistoryRepository
 import org.tunetap.recognition.ListenMode
+import org.tunetap.recognition.OfflineQueue
 import javax.inject.Inject
 
 data class HistoryUi(
@@ -30,18 +31,21 @@ data class HistoryUi(
     val source: ListenMode? = null,
     val entries: List<HistoryEntry> = emptyList(),
     val latestArt: String? = null,
+    /** Listens from offline, waiting to be identified (#33). */
+    val waiting: Int = 0,
 )
 
 @HiltViewModel
 class HistoryViewModel @Inject constructor(
     private val history: HistoryRepository,
     private val settings: SettingsRepository,
+    offline: OfflineQueue,
 ) : ViewModel() {
 
     private val query = MutableStateFlow("")
     private val source = MutableStateFlow<ListenMode?>(null)
 
-    val ui: StateFlow<HistoryUi> = combine(history.entries, query, source) { all, q, src ->
+    val ui: StateFlow<HistoryUi> = combine(history.entries, query, source, offline.waiting) { all, q, src, waiting ->
         val needle = q.trim()
         val weekAgo = System.currentTimeMillis() - 7 * 24 * 60 * 60_000L
         val sources = all.map { it.heardMode }.distinct().sortedBy { it.ordinal }
@@ -56,6 +60,7 @@ class HistoryViewModel @Inject constructor(
             source = pick,
             entries = all.filter { (needle.isEmpty() || it.matches(needle)) && (pick == null || it.heardMode == pick) },
             latestArt = all.firstOrNull { it.artworkUrl != null }?.artworkUrl,
+            waiting = waiting,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HistoryUi())
 

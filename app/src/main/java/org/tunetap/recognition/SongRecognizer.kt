@@ -62,6 +62,8 @@ sealed interface RecognitionError {
      * route can't hear (#16). The mic hears the speaker, so Auto still works.
      */
     data object SpeakerUnheard : RecognitionError
+    /** No internet, but the fingerprint was kept: it's identified once back online (#33). */
+    data object SavedOffline : RecognitionError
     data object MicPermissionDenied : RecognitionError
     /** The Android "start recording or casting" dialog was cancelled. */
     data object ProjectionDenied : RecognitionError
