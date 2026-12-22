@@ -25,7 +25,7 @@ android {
         minSdk = 29
         targetSdk = 36
         versionCode = 1
-        versionName = "0.1.0"
+        versionName = "1.0.0"
 
         buildConfigField("String", "ACR_HOST", key("ACR_HOST"))
         buildConfigField("String", "ACR_ACCESS_KEY", key("ACR_ACCESS_KEY"))
@@ -33,13 +33,27 @@ android {
         buildConfigField("String", "AUDD_API_TOKEN", key("AUDD_API_TOKEN"))
     }
 
+    // The release key lives outside the repo; its path and passwords come from
+    // local.properties (git-ignored). Without them, release builds fall back to the
+    // debug key so anyone can still build from source.
+    val releaseKey = localProps.getProperty("RELEASE_STORE_FILE")?.let(::file)?.takeIf { it.exists() }
+    signingConfigs {
+        if (releaseKey != null) {
+            create("release") {
+                storeFile = releaseKey
+                storePassword = localProps.getProperty("RELEASE_STORE_PASSWORD")
+                keyAlias = localProps.getProperty("RELEASE_KEY_ALIAS")
+                keyPassword = localProps.getProperty("RELEASE_KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            // Lets you install a release build on your own phone without a keystore.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
     }
 
@@ -53,6 +67,9 @@ android {
         buildConfig = true
     }
 }
+
+// tunetap-1.0.0-release.apk instead of app-release.apk
+base.archivesName.set("tunetap-${android.defaultConfig.versionName}")
 
 kotlin {
     jvmToolchain(17)

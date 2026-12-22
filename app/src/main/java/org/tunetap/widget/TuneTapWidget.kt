@@ -100,7 +100,7 @@ class TuneTapWidget : GlanceAppWidget() {
             // shows the phase, so redraw on phase changes, not on every tick.
             val state by remember {
                 deps.session().state.distinctUntilChanged { a, b -> phaseOf(a) == phaseOf(b) }
-            }.collectAsState(deps.session().state.value)
+            }.collectAsState(ListenState.Idle)
             val settings by deps.settings().settings.collectAsState(null)
             val recent = entries.take(MAX_ROWS)
             // Covers load off the main thread and fill in when ready.

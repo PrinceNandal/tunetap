@@ -56,7 +56,8 @@ class RecognitionService : LifecycleService() {
         val resultCode = intent.getIntExtra(EXTRA_RESULT_CODE, Activity.RESULT_CANCELED)
         val usesProjection = mode.needsProjection && consent != null && resultCode == Activity.RESULT_OK
 
-        var types = ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+        // The microphone type exists from Android 11; on Android 10 the mic needs no type.
+        var types = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0
         if (usesProjection) types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
         // Must be foreground with the mediaProjection type *before* getMediaProjection().
         ServiceCompat.startForeground(this, ListenNotifier.ID_LISTENING, notifier.listening(mode, null), types)

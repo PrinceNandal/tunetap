@@ -25,6 +25,33 @@ It starts from a Quick Settings tile or a home-screen widget, stops as soon as t
 
 The keys go into `BuildConfig` when you build. They are never written into the source code or committed.
 
+## Release build
+
+```sh
+./gradlew :app:assembleRelease
+# → app/build/outputs/apk/release/tunetap-1.0.0-release.apk
+```
+
+The release build is shrunk with R8 (about 5 MB). To sign it with your own key, create a keystore once, **outside the repo**, and point `local.properties` at it:
+
+```sh
+keytool -genkeypair -keystore ~/.tunetap/tunetap-release.jks -storetype PKCS12 \
+  -alias tunetap -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=TuneTap"
+```
+
+```properties
+RELEASE_STORE_FILE=/Users/you/.tunetap/tunetap-release.jks
+RELEASE_STORE_PASSWORD=…
+RELEASE_KEY_ALIAS=tunetap
+RELEASE_KEY_PASSWORD=…
+```
+
+Without these lines the release is signed with your debug key, which is fine for your own phone.
+
+**Back up the keystore and its password.** Android only installs an update signed with the same key, so losing it means everyone has to uninstall TuneTap (and lose their history) to get the next version.
+
+Install it with `adb install tunetap-1.0.0-release.apk`, or copy the file to the phone and open it (Android asks to allow installs from that app once). A phone that has a debug build installed has to uninstall it first, because the keys differ.
+
 ## Recognition providers
 
 Pick one under **Settings → Identify with**. If the chosen provider is down, rate-limited or rejects its key, TuneTap tries the next one.
