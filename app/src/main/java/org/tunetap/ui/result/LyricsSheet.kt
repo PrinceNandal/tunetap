@@ -76,6 +76,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -237,13 +238,18 @@ private fun Footer(hasWords: Boolean, canSync: Boolean, live: Boolean, onPhone: 
 private fun Backdrop(url: String?, tint: androidx.compose.ui.graphics.Color?) {
     val c = TuneTap.colors
     if (url != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        AsyncImage(
-            model = url,
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize().graphicsLayer { scaleX = 1.4f; scaleY = 1.4f }.blur(90.dp),
-        )
-        Box(Modifier.fillMaxSize().background(c.surface.copy(alpha = if (c.isDark) 0.62f else 0.7f)))
+        // clipToBounds: the 1.4× scale would otherwise spill past the sheet, unscrimmed,
+        // as a bright band behind the navigation bar.
+        Box(Modifier.fillMaxSize().clipToBounds()) {
+            AsyncImage(
+                model = url,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize().graphicsLayer { scaleX = 1.4f; scaleY = 1.4f }.blur(90.dp),
+            )
+            // Dark needs more: a white cover blurred under 62% left the text on mid-grey.
+            Box(Modifier.fillMaxSize().background(c.surface.copy(alpha = if (c.isDark) 0.8f else 0.72f)))
+        }
     } else {
         Box(Modifier.fillMaxSize().artGlow(tint))
     }
