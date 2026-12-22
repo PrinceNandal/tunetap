@@ -26,6 +26,12 @@ Every change to TuneTap, newest first. Each entry links the commit and the issue
 | [`d34a9b0`](../../commit/d34a9b0) | Optional "Listen when TuneTap opens" setting | #32 (to verify) |
 | [`579285d`](../../commit/579285d) | Listens with no internet keep their fingerprint and are identified once back online | #33 (to verify) |
 
+### UI pass (checked on an emulator)
+| Commit | Change | Issue |
+|---|---|---|
+| [`a1ab8aa`](../../commit/a1ab8aa) | Calmer Home top bar, covers without outlines, artist-only shelf cards, accurate Auto copy, readable plain lyrics | #34 |
+| [`97939ae`](../../commit/97939ae) | Lyrics: no bright band under the sheet, readable in dark mode | #34 |
+
 ## 2026-12-21
 
 ### Lyrics
