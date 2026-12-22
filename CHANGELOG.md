@@ -14,6 +14,11 @@ Every change to TuneTap, newest first. Each entry links the commit and the issue
 |---|---|---|
 | [`44a3482`](../../commit/44a3482) | Phone audio says "Playing on the speaker" when music is active but the no-screen-sharing route hears silence; Auto's fallback wording made accurate; README and setting mention the limit | #16 (to verify) |
 
+### Lyrics
+| Commit | Change | Issue |
+|---|---|---|
+| [`53647ed`](../../commit/53647ed) | Hold a line (or a verse) to share it with the song's name | #29 (to verify) |
+
 ## 2026-12-21
 
 ### Lyrics
@@ -91,6 +96,7 @@ Every change to TuneTap, newest first. Each entry links the commit and the issue
 | #9 History | Verify swipe to delete and search on device |
 | #14 Skip the screen-share prompt | Verify the Shizuku route |
 | #15 Quiet music mistaken for silence | Verify at low volume |
-| #16 Speaker music not heard without screen sharing | Verify the fix, or explain the limit in the app |
+| #16 Speaker music not heard without screen sharing | Built (session attach + plain message); verify on the speaker |
 | #21 Lyrics stay in time | Verify every criterion on device |
-| #28 Quick Settings tap starts at once | Reproduce the user's case and fix it (planned 2026-12-22) |
+| #28 Quick Settings tap starts at once | Built; verify on the lock screen and with the app swiped away |
+| #29 Share a line from the lyrics | Built; verify on device |
