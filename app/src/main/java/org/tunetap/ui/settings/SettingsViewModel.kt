@@ -71,5 +71,6 @@ class SettingsViewModel @Inject constructor(
     fun setHumEnabled(on: Boolean) { viewModelScope.launch { settings.setHumEnabled(on) } }
     fun setTileMode(mode: ListenMode?) { viewModelScope.launch { settings.setTileMode(mode) } }
     fun setKeepHistory(on: Boolean) { viewModelScope.launch { settings.setKeepHistory(on) } }
+    fun setListenOnOpen(on: Boolean) { viewModelScope.launch { settings.setListenOnOpen(on) } }
     fun clearHistory() { viewModelScope.launch { history.clear() } }
 }

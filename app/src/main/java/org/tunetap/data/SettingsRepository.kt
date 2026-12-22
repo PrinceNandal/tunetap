@@ -40,6 +40,8 @@ data class Settings(
     val consentExplained: Boolean = false,
     /** Experimental: hear phone audio through the output mix, with no screen-share prompt. */
     val outputMix: Boolean = true,
+    /** Start a listen when TuneTap is opened from its launcher icon. */
+    val listenOnOpen: Boolean = false,
 )
 
 @Singleton
@@ -59,6 +61,7 @@ class SettingsRepository @Inject constructor(@ApplicationContext context: Contex
             tileMode = p[TILE_MODE]?.let { name -> ListenMode.entries.firstOrNull { it.name == name } },
             consentExplained = p[CONSENT_EXPLAINED] ?: false,
             outputMix = p[OUTPUT_MIX] ?: true,
+            listenOnOpen = p[LISTEN_ON_OPEN] ?: false,
         )
     }
 
@@ -73,6 +76,7 @@ class SettingsRepository @Inject constructor(@ApplicationContext context: Contex
     suspend fun setKeepHistory(on: Boolean) = store.edit { it[KEEP_HISTORY] = on }
     suspend fun setTileMode(mode: ListenMode?) = store.edit { if (mode == null) it.remove(TILE_MODE) else it[TILE_MODE] = mode.name }
     suspend fun setOutputMix(on: Boolean) = store.edit { it[OUTPUT_MIX] = on }
+    suspend fun setListenOnOpen(on: Boolean) = store.edit { it[LISTEN_ON_OPEN] = on }
     suspend fun setConsentExplained() = store.edit { it[CONSENT_EXPLAINED] = true }
     suspend fun linkApp(pkg: String) = store.edit { it[LINKED_APPS] = (it[LINKED_APPS] ?: emptySet()) + pkg }
     suspend fun unlinkApp(pkg: String) = store.edit { it[LINKED_APPS] = (it[LINKED_APPS] ?: emptySet()) - pkg }
@@ -89,6 +93,7 @@ class SettingsRepository @Inject constructor(@ApplicationContext context: Contex
         val TILE_MODE = stringPreferencesKey("tile_mode")
         val CONSENT_EXPLAINED = booleanPreferencesKey("consent_explained")
         val OUTPUT_MIX = booleanPreferencesKey("output_mix")
+        val LISTEN_ON_OPEN = booleanPreferencesKey("listen_on_open")
     }
 }
 

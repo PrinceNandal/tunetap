@@ -158,6 +158,15 @@ fun SettingsRoute(
             )
         }
 
+        Section("OPENING TUNETAP", null) {
+            ToggleRow(
+                title = "Listen when TuneTap opens",
+                note = "Opening TuneTap from its icon starts listening straight away, so the song isn't over while you find the button.",
+                checked = prefs.listenOnOpen,
+                onChange = vm::setListenOnOpen,
+            )
+        }
+
         Section("QUICK SETTINGS TILE", "What one tap on the tile listens to.") {
             Pills(
                 options = listOf<ListenMode?>(null) + tileModes,
