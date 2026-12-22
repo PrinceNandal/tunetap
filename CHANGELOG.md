@@ -19,6 +19,13 @@ Every change to TuneTap, newest first. Each entry links the commit and the issue
 |---|---|---|
 | [`53647ed`](../../commit/53647ed) | Hold a line (or a verse) to share it with the song's name | #29 (to verify) |
 
+### New features
+| Commit | Change | Issue |
+|---|---|---|
+| [`925e3ea`](../../commit/925e3ea) | Launcher shortcuts: long-press the icon for Listen, Around me or History | #31 (to verify) |
+| [`d34a9b0`](../../commit/d34a9b0) | Optional "Listen when TuneTap opens" setting | #32 (to verify) |
+| [`579285d`](../../commit/579285d) | Listens with no internet keep their fingerprint and are identified once back online | #33 (to verify) |
+
 ## 2026-12-21
 
 ### Lyrics
@@ -102,3 +109,6 @@ Everything below is checked in one sitting with the phone: #30.
 | #21 Lyrics stay in time | Verify every criterion on device |
 | #28 Quick Settings tap starts at once | Built; verify on the lock screen and with the app swiped away |
 | #29 Share a line from the lyrics | Built; verify on device |
+| #31 Launcher shortcuts | Built; verify on device |
+| #32 Listen when TuneTap opens | Built; verify on device |
+| #33 Offline listens | Built; verify with airplane mode |
