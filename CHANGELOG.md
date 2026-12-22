@@ -2,6 +2,13 @@
 
 Every change to TuneTap, newest first. Each entry links the commit and the issue it belongs to. Open issues are listed under [Not done yet](#not-done-yet), and the [project board](https://github.com/users/PrinceNandal/projects/1) shows the status of every issue.
 
+## 2026-12-22
+
+### Quick Settings tile
+| Commit | Change | Issue |
+|---|---|---|
+| _this commit_ | Tile lights up as "Starting…" the moment it's tapped; listens from the lock screen without unlocking when nothing has to be asked first | #28 (to verify) |
+
 ## 2026-12-21
 
 ### Lyrics

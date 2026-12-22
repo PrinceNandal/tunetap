@@ -56,10 +56,12 @@
             </intent-filter>
         </activity>
 
-        <!-- Invisible: asks for the mic / screen-share consent, starts the service, finishes. -->
+        <!-- Invisible: asks for the mic / screen-share consent, starts the service, finishes.
+             showWhenLocked: a tile tap on a locked phone can listen without unlocking. -->
         <activity
             android:name=".service.ListenActivity"
             android:exported="false"
+            android:showWhenLocked="true"
             android:excludeFromRecents="true"
             android:noHistory="false"
             android:taskAffinity=""

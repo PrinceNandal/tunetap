@@ -13,6 +13,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
@@ -26,7 +27,8 @@ import javax.inject.Inject
 
 /**
  * The Quick Settings tile. One tap starts a listen in the mode last picked in
- * the app; a tap while listening stops it. It never records itself: Android
+ * the app; a tap while listening stops it. Works from the lock screen without
+ * unlocking when nothing has to be asked first. It never records itself: Android
  * only lets capture start from a visible activity, so it hands off to
  * [ListenActivity], which is invisible and gone within a moment.
  */
@@ -38,6 +40,9 @@ class RecognitionTileService : TileService() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var watching: Job? = null
+
+    /** What the tile should show for the current state, to undo "Starting…" if nothing starts. */
+    private var settled: TileLook? = null
 
     override fun onTileAdded() {
         scope.launch { settings.setTileAdded(true) }
@@ -52,7 +57,7 @@ class RecognitionTileService : TileService() {
         watching = scope.launch {
             combine(session.state, settings.settings) { s, prefs -> TileLook.of(s, prefs.tileMode ?: prefs.lastMode) }
                 .distinctUntilChanged()
-                .collect(::render)
+                .collect { settled = it; render(it) }
         }
     }
 
@@ -66,7 +71,15 @@ class RecognitionTileService : TileService() {
             session.cancel()
             return
         }
-        if (isLocked) unlockAndRun { launchListen() } else launchListen()
+        // Answer the tap at once: the hand-off below takes a moment before recording starts.
+        render(TileLook(active = true, label = "Starting…", subtitle = null))
+        // No unlock first: ListenActivity shows over the lock screen and asks for an
+        // unlock only if it needs to show something (a permission or the screen-share prompt).
+        launchListen()
+        scope.launch {
+            delay(START_TIMEOUT_MS)
+            if (!session.isBusy) settled?.let(::render)
+        }
     }
 
     @SuppressLint("StartActivityAndCollapseDeprecated")
@@ -94,6 +107,11 @@ class RecognitionTileService : TileService() {
     override fun onDestroy() {
         scope.cancel()
         super.onDestroy()
+    }
+
+    private companion object {
+        /** If no listen has started by then (unlock cancelled, permission denied), drop "Starting…". */
+        const val START_TIMEOUT_MS = 4_000L
     }
 
     /** What the tile shows, kept as a value so redraws happen only on change. */

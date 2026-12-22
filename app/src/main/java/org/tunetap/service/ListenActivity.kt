@@ -2,6 +2,7 @@ package org.tunetap.service
 
 import android.Manifest
 import android.app.Activity
+import android.app.KeyguardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -89,7 +90,7 @@ class ListenActivity : ComponentActivity() {
                     add(Manifest.permission.RECORD_AUDIO)
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) add(Manifest.permission.POST_NOTIFICATIONS)
                 }
-                permissions.launch(ask.toTypedArray())
+                whenUnlocked { permissions.launch(ask.toTypedArray()) }
             }
         }
     }
@@ -99,27 +100,46 @@ class ListenActivity : ComponentActivity() {
             RecognitionService.start(this, mode)
             finish()
         } else if (mode.needsProjection && explainFirst) {
-            setContent {
-                TuneTapTheme {
-                    ConsentNoteSheet(
-                        onContinue = {
-                            markExplained()
-                            consent.launch(RecognitionService.consentIntent(this))
-                        },
-                        onSkipForGood = {
-                            markExplained()
-                            startActivity(MainActivity.open(this, MainActivity.ROUTE_PHONE_AUDIO))
-                            finish()
-                        },
-                        onDismiss = { finish() },
-                    )
-                }
-            }
+            whenUnlocked { showConsentNote() }
         } else if (mode.needsProjection) {
-            consent.launch(RecognitionService.consentIntent(this))
+            whenUnlocked { consent.launch(RecognitionService.consentIntent(this)) }
         } else {
             RecognitionService.start(this, mode)
             finish()
+        }
+    }
+
+    /**
+     * This activity may run over the lock screen (showWhenLocked), so a tile tap on a
+     * locked phone listens straight away. Anything that has to be shown first, a
+     * permission or the screen-share prompt, waits for the phone to be unlocked.
+     */
+    private fun whenUnlocked(block: () -> Unit) {
+        val keyguard = getSystemService(KeyguardManager::class.java)
+        if (keyguard?.isKeyguardLocked != true) return block()
+        keyguard.requestDismissKeyguard(this, object : KeyguardManager.KeyguardDismissCallback() {
+            override fun onDismissSucceeded() = block()
+            override fun onDismissCancelled() = finish()
+            override fun onDismissError() = finish()
+        })
+    }
+
+    private fun showConsentNote() {
+        setContent {
+            TuneTapTheme {
+                ConsentNoteSheet(
+                    onContinue = {
+                        markExplained()
+                        consent.launch(RecognitionService.consentIntent(this))
+                    },
+                    onSkipForGood = {
+                        markExplained()
+                        startActivity(MainActivity.open(this, MainActivity.ROUTE_PHONE_AUDIO))
+                        finish()
+                    },
+                    onDismiss = { finish() },
+                )
+            }
         }
     }
 
