@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Long-press the launcher icon. Listen and Around me go to the invisible ListenActivity,
+    exactly like the tile and widget (same tunetap://listen/MODE data and "mode" extra);
+    History opens the app on that screen. Static, so there's nothing to keep up to date.
+-->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="listen"
+        android:enabled="true"
+        android:icon="@drawable/shortcut_listen"
+        android:shortcutShortLabel="@string/shortcut_listen"
+        android:shortcutLongLabel="@string/shortcut_listen_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="tunetap://listen/AUTO"
+            android:targetPackage="org.tunetap"
+            android:targetClass="org.tunetap.service.ListenActivity">
+            <extra android:name="mode" android:value="AUTO" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="around_me"
+        android:enabled="true"
+        android:icon="@drawable/shortcut_mic"
+        android:shortcutShortLabel="@string/shortcut_around_me"
+        android:shortcutLongLabel="@string/shortcut_around_me_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="tunetap://listen/AROUND_ME"
+            android:targetPackage="org.tunetap"
+            android:targetClass="org.tunetap.service.ListenActivity">
+            <extra android:name="mode" android:value="AROUND_ME" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="history"
+        android:enabled="true"
+        android:icon="@drawable/shortcut_history"
+        android:shortcutShortLabel="@string/shortcut_history"
+        android:shortcutLongLabel="@string/shortcut_history_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="org.tunetap"
+            android:targetClass="org.tunetap.ui.MainActivity">
+            <extra android:name="org.tunetap.extra.ROUTE" android:value="history" />
+        </intent>
+    </shortcut>
+</shortcuts>

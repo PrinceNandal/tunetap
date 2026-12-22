@@ -2,4 +2,10 @@
     <string name="app_name">TuneTap</string>
     <string name="tile_label">TuneTap</string>
     <string name="widget_description">Your last song, and Listen in one tap</string>
+    <string name="shortcut_listen">Listen</string>
+    <string name="shortcut_listen_long">Listen to what\'s playing</string>
+    <string name="shortcut_around_me">Around me</string>
+    <string name="shortcut_around_me_long">Listen around me</string>
+    <string name="shortcut_history">History</string>
+    <string name="shortcut_history_long">Songs you found</string>
 </resources>
