@@ -9,6 +9,11 @@ Every change to TuneTap, newest first. Each entry links the commit and the issue
 |---|---|---|
 | [`3b31c68`](../../commit/3b31c68) | Tile lights up as "Starting…" the moment it's tapped; listens from the lock screen without unlocking when nothing has to be asked first | #28 (to verify) |
 
+### Listening
+| Commit | Change | Issue |
+|---|---|---|
+| [`44a3482`](../../commit/44a3482) | Phone audio says "Playing on the speaker" when music is active but the no-screen-sharing route hears silence; Auto's fallback wording made accurate; README and setting mention the limit | #16 (to verify) |
+
 ## 2026-12-21
 
 ### Lyrics
