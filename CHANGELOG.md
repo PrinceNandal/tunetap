@@ -32,6 +32,11 @@ Every change to TuneTap, newest first. Each entry links the commit and the issue
 | [`a1ab8aa`](../../commit/a1ab8aa) | Calmer Home top bar, covers without outlines, artist-only shelf cards, accurate Auto copy, readable plain lyrics | #34 |
 | [`97939ae`](../../commit/97939ae) | Lyrics: no bright band under the sheet, readable in dark mode | #34 |
 
+### Release
+| Commit | Change | Issue |
+|---|---|---|
+| [`7c186b7`](../../commit/7c186b7) | Release build 1.0.0: own signing key (kept outside the repo), lint clean, Android 10 foreground-service fix | #35 (to verify) |
+
 ## 2026-12-21
 
 ### Lyrics
@@ -118,3 +123,4 @@ Everything below is checked in one sitting with the phone: #30.
 | #31 Launcher shortcuts | Built; verify on device |
 | #32 Listen when TuneTap opens | Built; verify on device |
 | #33 Offline listens | Built; verify with airplane mode |
+| #35 Release build 1.0.0 | Built and smoke-tested on the emulator; run #30 on the release build |
