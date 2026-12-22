@@ -1,8 +1,13 @@
 package org.tunetap.session
 
+import android.content.Context
+import android.media.AudioManager
 import android.media.projection.MediaProjection
 import android.os.SystemClock
 import android.util.Log
+import dagger.hilt.android.qualifiers.ApplicationContext
+import javax.inject.Inject
+import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
@@ -14,23 +19,21 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.tunetap.audio.AudioClip
-import org.tunetap.audio.LiveRecording
-import org.tunetap.audio.OutputMixSource
-import org.tunetap.audio.OutputMixUnavailableException
-import org.tunetap.data.SettingsRepository
 import org.tunetap.audio.CaptureUnavailableException
+import org.tunetap.audio.LiveRecording
 import org.tunetap.audio.MicSource
 import org.tunetap.audio.MicUnavailableException
+import org.tunetap.audio.OutputMixSource
+import org.tunetap.audio.OutputMixUnavailableException
 import org.tunetap.audio.PlaybackCaptureSource
 import org.tunetap.audio.Signal
+import org.tunetap.data.SettingsRepository
 import org.tunetap.di.ApplicationScope
 import org.tunetap.recognition.ListenMode
 import org.tunetap.recognition.RecognitionError
 import org.tunetap.recognition.RecognitionRepository
 import org.tunetap.recognition.RecognitionResult
 import org.tunetap.recognition.Song
-import javax.inject.Inject
-import javax.inject.Singleton
 
 sealed interface ListenState {
     data object Idle : ListenState
@@ -62,6 +65,7 @@ val ListenState.isBusy: Boolean get() = this is ListenState.Listening || this is
  */
 @Singleton
 class ListenSession @Inject constructor(
+    @ApplicationContext private val context: Context,
     @ApplicationScope private val scope: CoroutineScope,
     private val mic: MicSource,
     private val recognition: RecognitionRepository,
@@ -101,6 +105,7 @@ class ListenSession @Inject constructor(
     private suspend fun run(mode: ListenMode, projection: MediaProjection?) {
         var source = if (mode.needsProjection) ListenMode.PHONE_AUDIO else mode
         var fellBack = false
+        var viaOutputMix = false
 
         var take = if (source == ListenMode.PHONE_AUDIO) {
             try {
@@ -109,9 +114,13 @@ class ListenSession @Inject constructor(
                         PlaybackCaptureSource(projection).record(total, live, onLevel)
                     }
                     // No consent token: the experimental output-mix route, if it's switched on.
-                    settings.current().outputMix -> record(mode, source, fellBack, firstTryMs = OUTPUT_MIX_FIRST_TRY_MS) { total, live, onLevel ->
-                        outputMix.record(total, live, onLevel)
-                    }.also { Log.i(TAG, "phone audio via output mix") }
+                    settings.current().outputMix -> {
+                        viaOutputMix = true
+                        Log.i(TAG, "phone audio via output mix")
+                        record(mode, source, fellBack, firstTryMs = OUTPUT_MIX_FIRST_TRY_MS) { total, live, onLevel ->
+                            outputMix.record(total, live, onLevel)
+                        }
+                    }
                     else -> return fail(RecognitionError.ProjectionDenied, mode)
                 }
             } catch (e: CaptureUnavailableException) {
@@ -129,7 +138,12 @@ class ListenSession @Inject constructor(
         if (source == ListenMode.PHONE_AUDIO) Log.i(TAG, "phone audio: ${clip?.loudnessDb() ?: "capture failed"} dBFS")
         val phoneSilent = source == ListenMode.PHONE_AUDIO && (clip == null || clip.loudnessDb() < Signal.SILENCE_DB)
         if (phoneSilent) {
-            if (mode != ListenMode.AUTO) return fail(RecognitionError.CaptureBlocked, mode)
+            // Silence while music is playing: the sound is there, this route just can't reach it.
+            val unheard = viaOutputMix && context.getSystemService(AudioManager::class.java)?.isMusicActive == true
+            if (unheard) Log.i(TAG, "output mix silent while music is active (speaker / spatializer?)")
+            if (mode != ListenMode.AUTO) {
+                return fail(if (unheard) RecognitionError.SpeakerUnheard else RecognitionError.CaptureBlocked, mode)
+            }
             source = ListenMode.AROUND_ME
             fellBack = true
             clip = null

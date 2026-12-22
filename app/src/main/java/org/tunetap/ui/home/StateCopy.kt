@@ -41,7 +41,7 @@ fun copyFor(
             },
             headline = "",
             body = when {
-                state.fellBack -> "Nothing's playing on this phone, so TuneTap is listening around you."
+                state.fellBack -> "TuneTap couldn't hear this phone directly, so it's listening around you."
                 state.mode == ListenMode.AUTO -> "Checking this phone first. If it's quiet, TuneTap listens around you instead."
                 state.source == ListenMode.PHONE_AUDIO -> "Hearing this phone's sound directly. Keep it playing; volume and earphones don't matter."
                 state.source == ListenMode.HUM -> "Keep going. The chorus usually works best."
@@ -56,7 +56,7 @@ fun copyFor(
         is ListenState.Found -> StateCopy(
             eyebrow = "LAST MATCH",
             headline = "Got\nit.",
-            body = if (state.fellBack) "Phone audio was silent, so this one came through the mic." else null,
+            body = if (state.fellBack) "This one came through the mic." else null,
         )
         is ListenState.Failed -> errorCopy(state.error, micPermanentlyDenied)
     }
@@ -122,6 +122,11 @@ private fun errorCopy(e: RecognitionError, micPermanentlyDenied: Boolean): State
     RecognitionError.CaptureBlocked -> StateCopy(
         "PHONE AUDIO", "Nothing came\nthrough.",
         "Either nothing was playing, or that app doesn't let others capture its sound. Auto switches to the mic when this happens.",
+        StateAction.USE_AUTO, "Use Auto",
+    )
+    RecognitionError.SpeakerUnheard -> StateCopy(
+        "PHONE AUDIO", "Playing on\nthe speaker.",
+        "Music on this phone's speaker can't be heard without screen sharing. Auto listens through the mic instead, which hears the speaker fine.",
         StateAction.USE_AUTO, "Use Auto",
     )
     RecognitionError.ProjectionDenied -> StateCopy(

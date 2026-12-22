@@ -289,6 +289,7 @@ class TuneTapWidget : GlanceAppWidget() {
         RecognitionError.NothingFound -> "No match. Try again?"
         RecognitionError.TooQuiet -> "Nothing playing on this phone"
         RecognitionError.CaptureBlocked -> "That app blocks listening. Try Around me"
+        RecognitionError.SpeakerUnheard -> "Playing on the speaker. Try Auto"
         RecognitionError.NoInternet -> "No internet"
         RecognitionError.MicPermissionDenied, RecognitionError.MicUnavailable -> "Couldn't use the mic"
         RecognitionError.ProjectionDenied -> "Cancelled"

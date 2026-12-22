@@ -56,6 +56,12 @@ sealed interface RecognitionError {
     data object TooQuiet : RecognitionError
     /** Phone-audio capture came back silent because the playing app forbids capture. */
     data object CaptureBlocked : RecognitionError
+    /**
+     * Phone audio without screen sharing heard silence while Android says music is
+     * playing: on Pixel, speaker output goes through the spatializer, which that
+     * route can't hear (#16). The mic hears the speaker, so Auto still works.
+     */
+    data object SpeakerUnheard : RecognitionError
     data object MicPermissionDenied : RecognitionError
     /** The Android "start recording or casting" dialog was cancelled. */
     data object ProjectionDenied : RecognitionError

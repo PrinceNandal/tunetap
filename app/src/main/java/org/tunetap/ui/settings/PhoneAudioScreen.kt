@@ -64,7 +64,8 @@ fun PhoneAudioRoute(onBack: () -> Unit, vm: PhoneAudioViewModel = hiltViewModel(
                 title = "Listen without screen sharing",
                 note = if (skipped) "Not needed: you've allowed screen casting once and for all, so TuneTap uses that full-quality route."
                 else "Hears the phone's sound directly, with nothing to allow. It catches about half the sound, so a match " +
-                    "takes a few seconds longer. If it hears nothing, Auto switches to the mic.",
+                    "takes a few seconds longer. On some phones it can't hear music on the speaker, only on earphones. " +
+                    "If it hears nothing, Auto switches to the mic.",
                 checked = outputMix,
                 enabled = !skipped,
                 onChange = vm::setOutputMix,
