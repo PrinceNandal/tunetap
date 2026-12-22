@@ -1,5 +1,6 @@
 package org.tunetap.ui.result
 
+import android.content.Context
 import android.content.Intent
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
@@ -40,6 +41,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -98,7 +100,7 @@ import javax.inject.Inject
 /**
  * Lyrics in the app, not a browser. When the song is playing now, the lines
  * follow it and stay in time by themselves (see [LyricsViewModel]); tapping
- * a line jumps there.
+ * a line jumps there. Holding a line (or a verse) shares it with the song's name.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -121,6 +123,8 @@ fun LyricsSheet(
     val status by vm.status.collectAsStateWithLifecycle()
     val synced = (lyrics as? Lyrics.Found)?.synced
     val tint = rememberArtTint(current.artworkUrl)
+    val context = LocalContext.current
+    val share: (String) -> Unit = { words -> shareWords(context, words, current) }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -142,7 +146,7 @@ fun LyricsSheet(
                         null -> Note("Finding the words…", null)
                         is Lyrics.Found -> {
                             val clk = clock
-                            if (l.synced != null && clk != null) Synced(l.synced, clk, onTap = vm::jumpTo) else Plain(l.plain)
+                            if (l.synced != null && clk != null) Synced(l.synced, clk, onTap = vm::jumpTo, onShare = share) else Plain(l.plain, onShare = share)
                         }
                         Lyrics.Instrumental -> Note("Instrumental", "No words to this one. Just listen.")
                         Lyrics.NotFound -> Note("No lyrics yet", "LRCLIB doesn't have this one.") { WebSearch(current) }
@@ -152,6 +156,7 @@ fun LyricsSheet(
                     }
                 }
                 Footer(
+                    hasWords = lyrics is Lyrics.Found,
                     canSync = synced != null,
                     live = clock != null,
                     onPhone = vm.onPhone,
@@ -165,19 +170,31 @@ fun LyricsSheet(
 
 private enum class Badge { LIVE, PAUSED }
 
+/** The words in quotes, then where they're from, through Android's share sheet. */
+private fun shareWords(context: Context, words: String, song: Song) {
+    val text = "“${words.trim()}”\n— ${song.title} · ${song.artist}"
+    val send = Intent(Intent.ACTION_SEND).setType("text/plain")
+        .putExtra(Intent.EXTRA_TEXT, text)
+    context.startActivity(Intent.createChooser(send, null))
+}
+
 /**
  * Credit on the left; on the right, the sync control, saying what it does:
  * follow what's playing, re-check the timing, or that it's listening now.
  */
 @Composable
-private fun Footer(canSync: Boolean, live: Boolean, onPhone: Boolean, status: SyncStatus, onSync: () -> Unit) {
+private fun Footer(hasWords: Boolean, canSync: Boolean, live: Boolean, onPhone: Boolean, status: SyncStatus, onSync: () -> Unit) {
     val c = TuneTap.colors
     Row(
         Modifier.fillMaxWidth().padding(start = 24.dp, end = 16.dp, top = 8.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            if (live) "Tap a line to jump there" else "Lyrics from LRCLIB",
+            when {
+                live -> "Tap to jump · hold to share"
+                hasWords -> "Hold to share · LRCLIB"
+                else -> "Lyrics from LRCLIB"
+            },
             style = TuneTap.type.small, color = c.textMuted.copy(alpha = 0.75f),
             modifier = Modifier.weight(1f),
         )
@@ -287,7 +304,7 @@ private val lineStyle @Composable get() = TuneTap.type.title.copy(fontSize = 26.
 
 /** Timed lines that follow the song. Lines already sung dim; the current one is lit. */
 @Composable
-private fun Synced(lines: List<LyricLine>, clock: LyricsClock, onTap: (LyricLine) -> Unit) {
+private fun Synced(lines: List<LyricLine>, clock: LyricsClock, onTap: (LyricLine) -> Unit, onShare: (String) -> Unit) {
     val c = TuneTap.colors
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
@@ -329,7 +346,17 @@ private fun Synced(lines: List<LyricLine>, clock: LyricsClock, onTap: (LyricLine
                 style = if (line.text.isBlank()) lineStyle.copy(fontSize = 20.sp) else lineStyle,
                 color = c.text,
                 modifier = Modifier
-                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
+                    .combinedClickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onLongClickLabel = "Share this line",
+                        onLongClick = if (line.text.isBlank()) null else {
+                            {
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                onShare(line.text)
+                            }
+                        },
+                    ) {
                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onTap(line)
                     }
@@ -345,7 +372,8 @@ private fun Synced(lines: List<LyricLine>, clock: LyricsClock, onTap: (LyricLine
 
 /** Untimed lyrics, set as verses with air between them. */
 @Composable
-private fun Plain(text: String) {
+private fun Plain(text: String, onShare: (String) -> Unit) {
+    val haptics = LocalHapticFeedback.current
     val verses = remember(text) { text.trim().split(Regex("""\n\s*\n""")).map { it.trim() }.filter { it.isNotEmpty() } }
     LazyColumn(
         modifier = Modifier.fillMaxSize().fadeEdges(),
@@ -357,6 +385,16 @@ private fun Plain(text: String) {
                 verse,
                 style = lineStyle.copy(fontSize = 22.sp, lineHeight = 31.sp),
                 color = TuneTap.colors.text.copy(alpha = 0.92f),
+                modifier = Modifier.combinedClickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onLongClickLabel = "Share this verse",
+                    onLongClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onShare(verse)
+                    },
+                    onClick = {},
+                ),
             )
         }
     }
