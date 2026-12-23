@@ -8,7 +8,7 @@ Found in the release-build test pass (#30).
 
 | Commit | Change | Issue |
 |---|---|---|
-| [`31b5d4e`](../../commit/31b5d4e) | Live lyrics light and scroll to the current line again (the follow scroll was cancelling itself every frame) | #36 (to verify) |
+| [`31b5d4e`](../../commit/31b5d4e) | Live lyrics light and scroll to the current line again (the follow scroll was cancelling itself every frame) | #36 |
 | [`becfcc9`](../../commit/becfcc9) | Early tries every 1 s instead of 2 s: Bluetooth phone-audio match 6.8 s → 5.1 s | #37 |
 | | Upgrade from the previous build keeps History: database 1 → 2 checked on the phone, 29 songs kept | #33 |
 
