@@ -12,6 +12,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Sync
@@ -322,11 +323,13 @@ private fun Synced(lines: List<LyricLine>, clock: LyricsClock, onTap: (LyricLine
     val current = LyricsRepository.currentLine(lines, clock.position(now))
     val list = rememberLazyListState()
     val haptics = LocalHapticFeedback.current
-    val scrolling = list.isScrollInProgress
-    LaunchedEffect(current, scrolling) {
+    // Only the reader's drag pauses following: isScrollInProgress is also true during our own
+    // animateScrollToItem, and keying on it cancelled every follow scroll as it began.
+    val dragging by list.interactionSource.collectIsDraggedAsState()
+    LaunchedEffect(current, dragging) {
         // Keep the current line a little below the top; let the reader scroll
         // freely, and pick the song back up when they let go.
-        if (current >= 0 && !scrolling) list.animateScrollToItem(maxOf(0, current - 1))
+        if (current >= 0 && !dragging) list.animateScrollToItem(maxOf(0, current - 1))
     }
     LazyColumn(
         state = list,
