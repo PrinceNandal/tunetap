@@ -302,8 +302,8 @@ class ListenSession @Inject constructor(
         private const val MIN_FALLBACK_MS = 6_000L
         /** When to check whether phone audio is plain silence. */
         private const val SILENCE_CHECK_MS = 1_500L
-        /** Early tries start this far apart, counted start to start. */
-        private const val TRY_EVERY_MS = 2_000L
+        /** Early tries start this far apart, start to start; a slow request (~1 s) spaces them out further. */
+        private const val TRY_EVERY_MS = 1_000L
         /** Never send two tries closer than this, to stay under Shazam's rate limit. */
         private const val MIN_GAP_MS = 500L
         private const val TAG = "TuneTap"
